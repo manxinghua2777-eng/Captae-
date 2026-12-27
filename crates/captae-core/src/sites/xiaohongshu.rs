@@ -279,7 +279,7 @@ pub async fn probe(http: &reqwest::Client, url: &str, jar: Option<&crate::login:
     let Some(state) = initial_state(&html) else {
         // 笔记数据就在网页里，是 Captae 读不懂（网站改了写法）：不是「要验证」，验证多少次都没用（issue #11）
         if state_js(&html).is_some() {
-            return Some(Err(errors::by_code(ErrorCode::Unsupported, &start, format!("xiaohongshu page: can't parse __INITIAL_STATE__ ({} bytes) at {landed}", html.len()))));
+            return Some(Err(unreadable(format!("xiaohongshu page: can't parse __INITIAL_STATE__ ({} bytes) at {landed}", html.len()))));
         }
         return Some(Err(errors::by_code(ErrorCode::NeedVerify, &start, format!("xiaohongshu page: no __INITIAL_STATE__ ({} bytes) at {landed}", html.len()))));
     };
@@ -287,6 +287,14 @@ pub async fn probe(http: &reqwest::Client, url: &str, jar: Option<&crate::login:
         return Some(Err(missing_note(&start, &landed, &id)));
     };
     to_gallery(&note, &start).map(Ok)
+}
+
+/// 网页里有笔记数据、Captae 读不懂。`by_code` 的「还不认识这个网站」对不上，用「网站改版了」那一句（和 yt-dlp 跟不上网站时一样）
+fn unreadable(raw: String) -> Failure {
+    let mut f = Failure::new(ErrorCode::Unsupported, crate::tr!("Captae 暂时读不了这个网站（可能是网站改版了），可以用浏览器插件在网页里下"), raw);
+    f.brief = Some(crate::tr!("Captae 暂时读不了这个网站（可能是网站改版了）"));
+    f.site = Some("小红书".into());
+    f
 }
 
 /// 网页正常打开、里面却没有这条笔记时怎么报（issue #11）：落到验证页的才是「要验证」；
@@ -486,6 +494,8 @@ mod tests {
         let odd = r#"<script>window.__INITIAL_STATE__={"a":function(){return 1}}</script>"#;
         assert!(initial_state(odd).is_none() && state_js(odd).is_some());
         assert!(state_js("<html>验证页</html>").is_none());
+        let f = unreadable("x".into());
+        assert_eq!((f.code, f.message.contains("网站改版了"), f.site.as_deref()), (ErrorCode::Unsupported, true, Some("小红书")));
         // 真网页那样：笔记旁边的字段是 new Set([])，图文照样读成图集
         let page = format!(r#"<script>window.__INITIAL_STATE__={{"feed":{{"seen":new Set([])}},"note":{{"noteDetailMap":{{"6b07ec1b000000002303f531":{{"note":{}}}}}}}}}</script>"#, note());
         let n = note_in_state(&initial_state(&page).unwrap(), "6b07ec1b000000002303f531").unwrap();
