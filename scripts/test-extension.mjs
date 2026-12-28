@@ -202,7 +202,7 @@ test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文
   });
   // 引用的帖子是嵌着的 <article>
   Object.assign(quoted, { parentElement: { closest: () => art }, contains: e => e.closest('article') === quoted });
-  const post = els => Object.assign(art, { querySelectorAll: sel => (sel === 'article' ? [quoted] : sel.startsWith('a[') ? els.links || [] : sel.includes('tweetText') ? els.texts || [] : els[sel] || []) });
+  const post = els => Object.assign(art, { querySelectorAll: sel => (sel === 'article' ? [quoted] : sel.startsWith('a[') ? (els.links || []).filter(l => !/\/status\//.test(sel) || sel === `a[href$="/status/${l.id}"]`) : sel.includes('tweetText') ? els.texts || [] : els[sel] || []) });
 
   // 引用的帖子的正文排在前面也不取
   const own = text(art, '\n 第一行  标题\n第二行');
@@ -237,11 +237,13 @@ test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文
   assert.equal(article.moreButton(art), oldMore);
 
   // 长文卡片：指向这条帖子、里面有图的链接；时间那个链接里没有图
-  const link = img => at(art, { querySelector: () => (img ? {} : null) });
+  const link = (img, id = p.key) => at(art, { id, querySelector: () => (img ? {} : null) });
   post({ links: [link(false)] });
   assert.equal(article.articleCard(art, p.key), false);
   post({ links: [link(false), link(true)] });
   assert.equal(article.articleCard(art, p.key), true);
+  post({ links: [link(false), link(true, '2130000000000000001')] });
+  assert.equal(article.articleCard(art, p.key), false, '带图的链接指向别的帖子');
 
   // 视频的封面也可能是 /media/ 的图，站点模块会把播放器里那张当成配图：只按视频写一次
   const poster = 'https://pbs.twimg.com/media/VVV111?format=jpg&name=medium';
@@ -255,7 +257,7 @@ test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文
   Object.assign(quoted, { closest: () => ({ querySelectorAll: () => [{ getAttribute: () => '/q_b/status/2136000000000000001' }] }) });
   assert.deepEqual(article.quotedPost(art), { user: 'q_b', id: '2136000000000000001', url: 'https://x.com/q_b/status/2136000000000000001' });
   // X 在引用框里只放长帖的前 280 个字符，没有别的记号：按长度估，中文算两个，链接算 23 个
-  const body = (s, lang = 'zh', links = []) => ({ textContent: s + links.join(''), lang, querySelectorAll: () => links.map(textContent => ({ textContent })) });
+  const body = (s, lang = 'zh', links = []) => ({ textContent: s + links.join(''), lang, querySelectorAll: () => links.map(textContent => ({ textContent })), cloneNode: () => ({ textContent: s + links.join(''), querySelectorAll: () => [] }) });
   assert.equal(article.looksCut(body('字'.repeat(123))), true);
   assert.equal(article.looksCut(body('字'.repeat(122))), false);
   assert.equal(article.looksCut(body('a'.repeat(222), 'en')), false);

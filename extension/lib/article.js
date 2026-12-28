@@ -87,6 +87,15 @@ function readGeneric(doc, loc) {
  * 从网页上读，不用接口：私密帖子接口读不到，超过 280 字的长帖接口只给前一段。
  * 正文是 [dir=auto].whitespace-pre-wrap（旧版 data-testid="tweetText"）；引用的帖子是里面嵌着的 <article>，它自己的正文、图片不能算到外面这条头上。 */
 
+/** 旧版网页正文里的 emoji 是一张图，字在 alt 上（新版是文字） */
+const EMOJI = /\/\/abs(?:-\d)?\.twimg\.com\/emoji\//;
+/** 元素里的文字，emoji 图换成字，不算按钮 */
+function plainText(el) {
+  const c = el.cloneNode(true);
+  c.querySelectorAll('button').forEach(b => b.remove());
+  c.querySelectorAll('img').forEach(i => { if (EMOJI.test(i.getAttribute('src') || '')) i.replaceWith(i.alt || ''); });
+  return c.textContent;
+}
 const own = (a, sel) => { const q = quoteOf(a); return [...a.querySelectorAll(sel)].filter(e => !q || !q.contains(e)); };
 
 /** 这条帖子自己的正文元素；只有图片、视频的帖子没有 */
@@ -111,9 +120,7 @@ export function readPost(a, p) {
   const el = postText(a);
   let first = '';
   if (el) {
-    const c = el.cloneNode(true);
-    c.querySelectorAll('button').forEach(b => b.remove());
-    first = c.textContent.split('\n').map(s => s.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+    first = plainText(el).split('\n').map(s => s.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
   }
   const cps = Array.from(first);
   return {
@@ -132,7 +139,7 @@ export function quotedPost(a) {
 /** 引用的帖子的正文像是只有前一段：X 在引用框里只放长帖的前 280 个字符（按它的算法，中文、emoji 算两个，链接算 23 个），断在词或链接前面，
  *  没有「显示更多」，网页上也没有别的记号，只能按长度估。2026-12-28 在真的 X 上量，断开的多在 246～279。译文（X 不写 lang）比原文短，门槛低一些 */
 export function looksCut(el) {
-  let s = el.textContent.trim(), n = 0;
+  let s = plainText(el).trim(), n = 0;
   for (const a of el.querySelectorAll('a[href*="//t.co/"]')) { s = s.replace(a.textContent, ''); n += 23; }
   for (const c of s) n += /[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]/.test(c) ? 1 : 2;
   return n >= (el.lang ? 245 : 200);
@@ -143,6 +150,8 @@ export function looksCut(el) {
 export function postMarkdown(a, { url, photos, orig = null, label = '' }) {
   const images = [];
   const img = (u, alt = '') => { images.push({ url: u, alt: '' }); return `![${alt}](\u0000IMG${images.length - 1}\u0000)`; };
+  // toMarkdown 的图片从 0 编号：并到这里的 images 里，换成新的编号
+  const body = r => r.md.replace(/\u0000IMG(\d+)\u0000/g, (_, i) => `\u0000IMG${images.push(r.images[+i]) - 1}\u0000`);
   const mid = u => (String(u).match(/\/media\/([\w-]+)/) || [])[1] || u;
   const q = quoteOf(a);
   // 旧版网页引用的帖子不是 <article>，photos 认不出它，图片会算到外面这条头上：自己取，再从外面去掉
@@ -153,7 +162,7 @@ export function postMarkdown(a, { url, photos, orig = null, label = '' }) {
   };
   const one = (art, link) => {
     const el = postText(art);
-    const parts = el ? [toMarkdown(el).md + (art === q && looksCut(el) ? ` […](${link})` : '')] : [];
+    const parts = el ? [body(toMarkdown(el)) + (art === q && looksCut(el) ? ` […](${link})` : '')] : [];
     // 有的视频封面也是 /media/ 的图，播放器里另有一张同样的 <img>：下面按视频写，不再算配图
     const videos = own(art, 'video'), posters = videos.map(v => mid(v.poster || ''));
     for (const u of pics(art)) if (!posters.includes(mid(u))) parts.push(img(u));
@@ -164,14 +173,14 @@ export function postMarkdown(a, { url, photos, orig = null, label = '' }) {
     return parts;
   };
   const parts = one(a, url);
-  if (orig) parts.splice(postText(a) ? 1 : 0, 0, '---', orig.md);
+  if (orig) parts.splice(postText(a) ? 1 : 0, 0, '---', body(orig));
   if (label) parts.unshift(`*${label.replace(/\*/g, '')}*`);
   if (q) {
     const p = quotedPost(a), link = p ? p.url : '';
     const who = p ? p.user : (txt(q.querySelector('[data-testid="User-Name"]')).match(/@(\w{1,15})/) || [])[1];
     const at = who ? '@' + who.replace(/_/g, '\\_') : '';
-    const body = [p ? `[${at}](${link})` : at, ...one(q, link || url)].filter(Boolean).join('\n\n');
-    parts.push(body.split('\n').map(l => l.trim() ? '> ' + l : '>').join('\n'));
+    const text = [p ? `[${at}](${link})` : at, ...one(q, link || url)].filter(Boolean).join('\n\n');
+    parts.push(text.split('\n').map(l => l.trim() ? '> ' + l : '>').join('\n'));
   }
   return { md: parts.filter(Boolean).join('\n\n'), images };
 }
@@ -206,6 +215,7 @@ export function toMarkdown(root, { base = location.href, skip } = {}) {
   function image(el) {
     const raw = el.getAttribute('data-src') || el.getAttribute('data-original') || el.currentSrc || el.getAttribute('src') || '';
     // X 的头像（文章里嵌着的帖子带着）不要
+    if (EMOJI.test(raw)) return escText(el.alt || '');
     if (!raw || /^data:/.test(raw) || /pbs\.twimg\.com\/profile_images\//.test(raw)) return '';
     // 小图标、表情、占位的 1 像素图不要
     // 还没滚到、没读进来的图（公众号先放一张 1 像素的占位图，真地址在 data-src）：看它自己写的尺寸，不看占位图的

@@ -2662,8 +2662,9 @@ svg { display: block; flex: none; }
     return saveArticle(plainPost(a) ? a : null);
   }
 
-  /** 帖子的正文等 → {md, images}。折叠的长帖先展开；网页上显示着译文时，切到原文读完再切回来，译文和原文都存 */
-  async function postBody(A, art, id, url) {
+  /** 帖子的正文等 → {md, images}。折叠的长帖先展开；网页上显示着译文时，切到原文读完再切回来，译文和原文都存。
+   *  stopped()：用户点了取消，不再等、不再点，返回 null；已经切到原文的照样切回来 */
+  async function postBody(A, art, id, url, stopped) {
     // 展开、切换以后帖子元素可能被 X 重新画过：每次按编号重新找
     const find = () => {
       const a = art.isConnected ? art : [...document.querySelectorAll('article')].find(x => postId(x) === id);
@@ -2676,6 +2677,7 @@ svg { display: block; flex: none; }
       b.click();
       for (let i = 0; i < 160; i++) {
         await new Promise(r => setTimeout(r, 50));
+        if (stopped()) return;
         // 旧版网页上点了可能是打开这条帖子：换页的那一会儿找不到，接着等
         let a = null;
         try { a = find(); } catch { continue; }
@@ -2685,6 +2687,7 @@ svg { display: block; flex: none; }
       throw new Error(tr('读不到这条帖子'));
     };
     await expand();
+    if (stopped()) return null;
     const photos = a => (site?.images ? site.images(a).list.map(x => x.shown) : []);
     const bar = A.postText(find()) && transBar(find());
     const label = bar ? bar.label : '';
@@ -2694,11 +2697,12 @@ svg { display: block; flex: none; }
     if (!label) return shown;
     let orig = null;
     if (await flipText(find(), id)) {
-      try { await expand(); orig = A.toMarkdown(A.postText(find())); } finally { await flipText(find(), id); }
+      try { if (!stopped()) { await expand(); orig = A.toMarkdown(A.postText(find())); } } finally { await flipText(find(), id); }
     }
+    if (stopped()) return null;
     if (!orig) return shown;
     await expand();
-    return read(orig);
+    return stopped() ? null : read(orig);
   }
 
   /** 这一页的文章（post：X 的这条帖子）存成 Markdown：有图片时连图片打成 .zip（解压后 Markdown 和 images/ 在一起），没有图片就是一个 .md */
@@ -2721,8 +2725,9 @@ svg { display: block; flex: none; }
     el._busy = true;
     dockIn(el);
     try {
-      const { md, images } = post ? await postBody(A, post, p.key, p.url) : A.toMarkdown(a.root, { skip: a.skipTitle });
+      const got = post ? await postBody(A, post, p.key, p.url, () => stop) : A.toMarkdown(a.root, { skip: a.skipTitle });
       if (stop) return;
+      const { md, images } = got;
       // X 长文章标题上面那张大图是文章的一部分，放在最前面；公众号的封面只在分享卡片上，正文里没有，不加
       let body = md;
       if (a.kind === 'x' && a.cover) { images.push({ url: a.cover, alt: '' }); body = `![](\u0000IMG${images.length - 1}\u0000)\n\n` + md; }
@@ -2768,7 +2773,7 @@ svg { display: block; flex: none; }
       autoClose(el, 8000);
     } catch (e) {
       dockOut(el);
-      problem(e, () => saveArticle(post));
+      if (!stop) problem(e, () => saveArticle(post));
     } finally {
       mdBusy = false;
     }
