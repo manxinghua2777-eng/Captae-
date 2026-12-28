@@ -2814,6 +2814,8 @@ fn remove_busy_dir(d: &Path) {
     let mut gone = d.as_os_str().to_owned();
     gone.push(".del");
     let gone = PathBuf::from(gone);
+    // 上次没删完剩下的（比如删到一半 Captae 退出了）：不先清掉的话改不了名
+    let _ = std::fs::remove_dir_all(&gone);
     // 改不了名（Windows 上里面有文件正开着）就按原来的名字删
     let d = if std::fs::rename(d, &gone).is_ok() { gone.as_path() } else { d };
     // 改名那一刻正好在建的文件可能落进来，再删一次就干净了
@@ -3634,6 +3636,8 @@ mod tests {
             std::fs::create_dir_all(&tmp).unwrap();
             let part = tmp.join("live.mp4.part");
             std::fs::write(&part, "x").unwrap();
+            // 上次删到一半剩下的也一起清掉
+            std::fs::create_dir_all(dir.path().join(format!("{i}.del/left"))).unwrap();
             // 目录没了就写不进去，自己停下
             let writer = std::thread::spawn(move || while std::fs::OpenOptions::new().append(true).create(true).open(&part).is_ok() {});
             remove_busy_dir(&tmp);

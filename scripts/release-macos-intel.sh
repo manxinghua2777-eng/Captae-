@@ -33,7 +33,9 @@ if [[ "$VER" != "$CONF_VER" ]]; then
 fi
 COMMIT="$(git -C "$ROOT" rev-parse "$TAG^{commit}")"
 # 签名用的权限文件和 dmg 的版式取自当前的工作区，要和标签那个提交一样（脚本可以比标签新：标签打好以后才改好的检查脚本照样能用）
-if ! git -C "$ROOT" diff --quiet "$COMMIT" -- apps/desktop/src-tauri/entitlements apps/desktop/src-tauri/dmg; then
+# sign-macos.sh 按程序名在 entitlements 里找 .plist，没提交的也会用上，所以多出来的也算不一样
+ENT_DIR="apps/desktop/src-tauri/entitlements"
+if ! git -C "$ROOT" diff --quiet "$COMMIT" -- "$ENT_DIR" apps/desktop/src-tauri/dmg || [[ -n "$(git -C "$ROOT" ls-files --others -- "$ENT_DIR/*.plist")" ]]; then
   echo "apps/desktop/src-tauri 里的 entitlements 或 dmg 和标签 ${TAG} 的不一样，先换回标签那一版再签" >&2
   exit 1
 fi
