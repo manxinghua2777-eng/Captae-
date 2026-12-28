@@ -163,7 +163,7 @@ Claude、Cursor 这些 AI 助手也能通过 MCP 让它下载、找素材、转�
 
 ## 下载
 
-到 [Releases](https://github.com/sol1560/Captae/releases/latest) 下载最新版：macOS 12.3 及以上（Apple Silicon）的 `.dmg`、Windows 10 / 11（x64）的 `-setup.exe`、Linux（x86_64）的 `.deb` 和 `.AppImage`。
+到 [Releases](https://github.com/sol1560/Captae/releases/latest) 下载最新版：macOS 12.3 及以上的 `.dmg`（1.0.0 只有 Apple Silicon 版，下一个版本起另有 Intel 版）、Windows 10 / 11（x64）的 `-setup.exe`、Linux（x86_64）的 `.deb` 和 `.AppImage`。
 同一个页面上有每个文件的 SHA256，以及附带的 GPL 程序（FFmpeg、aria2、yt-dlp，1.0 起还有 mpv）的源码包。
 <!-- 发版占位（README-1）：1.0 的 Release 发出来以后核对这一句：源码包里要有 mpv 0.42.0，和服务器 full 镜像里 PyAV 自带的那份 FFmpeg 的源码包（见 HANDOFF「1.0 发版的顺序」）。核对完删掉这条注释。 -->
 
@@ -175,7 +175,7 @@ Claude、Cursor 这些 AI 助手也能通过 MCP 让它下载、找素材、转�
 
 ## 安装（macOS，Apple Silicon）
 
-1. 打开 `Captae_<版本>_aarch64.dmg`，把 Captae 拖进 Applications（「应用程序」文件夹）。
+1. 打开 `Captae_<版本>_aarch64.dmg`（Intel 芯片的 Mac 用 `_x64.dmg`，1.0.0 以后的版本才有；没有搜画面），把 Captae 拖进 Applications（「应用程序」文件夹）。
 2. 安装包用 Apple 的开发者证书签了名，经过 Apple 公证。第一次打开时系统会问一句「是从互联网下载的，确定要打开吗？」，点「打开」就行。
    自己从源码打的包没有公证（见下面「开发」），第一次打开会被系统拦：到「系统设置 › 隐私与安全性」底部点「仍要打开」。
 3. 下载、转换、加速要用的 yt-dlp、deno、ffmpeg、aria2 都在安装包里，不用另外装。
@@ -322,7 +322,7 @@ CAPTAE_HOME=<测试目录> target/debug/captae-desktop
 
 ```
 cargo install tauri-cli --version "^2.12" --locked   # 只需一次
-scripts/build-release.sh                          # 准备附带程序、打 dmg、检查；编译时去掉本机路径（程序里不带打包人的用户名）；做 dmg 要 Python 3.11 以上，从源码编附带的 aria2 要 pkg-config
+scripts/build-release.sh                          # 给这台 Mac 的芯片打：准备附带程序、打 dmg、检查；编译时去掉本机路径（程序里不带打包人的用户名）；做 dmg 要 Python 3.11 以上，从源码编附带的 aria2 要 pkg-config，Intel 的 Mac 上还要 nasm
                                                   # 钥匙串里有 Developer ID 证书、配了公证凭据时自动签名、交给 Apple 公证（见 docs/DESIGN.md 第 12 节）
 ```
 

@@ -159,7 +159,7 @@ The Captae Engine card in Settings lists the version and license of each part an
 
 ## Download
 
-Get the latest version from [Releases](https://github.com/sol1560/Captae/releases/latest): the `.dmg` for macOS 12.3 or later (Apple Silicon), the `-setup.exe` for Windows 10 / 11 (x64), and the `.deb` and `.AppImage` for Linux (x86_64).
+Get the latest version from [Releases](https://github.com/sol1560/Captae/releases/latest): the `.dmg` for macOS 12.3 or later (1.0.0 is Apple Silicon only; Intel builds start with the next version), the `-setup.exe` for Windows 10 / 11 (x64), and the `.deb` and `.AppImage` for Linux (x86_64).
 The same page lists the SHA256 of each file and has the source archives of the bundled GPL programs (FFmpeg, aria2, yt-dlp, and from 1.0 mpv).
 <!-- Release placeholder (README-1): once the 1.0 release is out, check this sentence: the source archives must include mpv 0.42.0 and the FFmpeg bundled with PyAV in the server's full image (see “1.0 发版的顺序” in HANDOFF). Then delete this comment. -->
 
@@ -171,7 +171,7 @@ If something reads awkwardly, Issues and PRs are welcome (how to write translati
 
 ## Install (macOS, Apple Silicon)
 
-1. Open `Captae_<version>_aarch64.dmg` and drag Captae into Applications.
+1. Open `Captae_<version>_aarch64.dmg` (on Intel Macs, `_x64.dmg`, available in versions after 1.0.0; without visual search) and drag Captae into Applications.
 2. The app is signed with an Apple Developer ID certificate and notarized by Apple. The first time you open it, macOS asks whether you're sure you want to open an app downloaded from the internet; click “Open”.
    Packages you build from source yourself aren't notarized (see “Development” below), so macOS blocks them the first time: go to System Settings › Privacy & Security and click “Open Anyway” at the bottom.
 3. yt-dlp, deno, ffmpeg and aria2, used for downloading, converting and speeding up downloads, are all included. There's nothing else to install.
@@ -318,7 +318,7 @@ Packaging:
 
 ```
 cargo install tauri-cli --version "^2.12" --locked   # only once
-scripts/build-release.sh                          # prepares the bundled programs, builds the dmg and checks it; strips local paths at build time (the app doesn't contain the packager's user name); building the dmg needs Python 3.11 or later, and building the bundled aria2 from source needs pkg-config
+scripts/build-release.sh                          # builds for this Mac's chip: prepares the bundled programs, builds the dmg and checks it; strips local paths at build time (the app doesn't contain the packager's user name); building the dmg needs Python 3.11 or later, and building the bundled aria2 from source needs pkg-config, plus nasm on Intel Macs
                                                   # signs automatically and submits to Apple for notarization when a Developer ID certificate is in the keychain and notarization credentials are set up (see section 12 of docs/DESIGN.md)
 ```
 

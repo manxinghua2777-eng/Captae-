@@ -116,6 +116,7 @@ jobs:
   macos-intel:
     if: inputs.only == 'all' || inputs.only == 'macos-intel'
     runs-on: macos-26-intel
+    timeout-minutes: 150 # 这台机器慢，没有缓存时整个要 80 多分钟（2026-12-28）；卡住时别占到默认的 6 小时
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
