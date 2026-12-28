@@ -106,7 +106,9 @@ export function slots(doc = document, loc = location) {
     const art = svg.closest('article');
     if (art) {
       // 信息流：那一排是横的（赞、评论、转发、分享）。正在看的那一张是图片时下图片，不然帖子里要有视频
-      const image = showsPhoto(art) && !!note(art, loc);
+      // 正看着图片、但认不出是哪条帖子：不放按钮，不能拿帖子里别的视频顶上
+      const image = showsPhoto(art);
+      if (image && !note(art, loc)) continue;
       const v = image ? null : art.querySelector('video');
       const item = itemOf(svg.closest('[role=button], button, a') || svg, 3);
       if ((!v && !image) || !item) continue;

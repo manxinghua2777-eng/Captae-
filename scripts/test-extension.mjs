@@ -174,6 +174,24 @@ test('Instagram 图片帖：图片和视频混着的只列图片，第几张按�
   assert.equal(s.list[s.active].video, true);
 });
 
+test('Instagram 图片帖：信息流里正看着图片，认得出帖子就下图片；认不出时不放按钮，不拿帖子里的视频顶上', () => {
+  const at = (post, links) => {
+    const art = { ...post, querySelector: sel => (sel === 'video' ? {} : null) };
+    if (links) art.querySelectorAll = sel => (sel === 'a[href]' ? links.map(h => ({ getAttribute: () => h })) : post.querySelectorAll(sel));
+    const box = () => ({ getBoundingClientRect: () => ({ width: 24, height: 24, left: 0, top: 0 }) });
+    const bar = { parentElement: null }, item = { ...box(), parentElement: bar }, btn = { ...box(), parentElement: item };
+    bar.children = [box(), box(), box(), item];
+    item.children = [btn];
+    const svg = { ...box(), getAttribute: () => '分享', closest: sel => (sel === 'article' ? art : btn) };
+    return ig.slots({ querySelectorAll: () => [svg] }, igHome).map(x => [x.image, x.videos.length]);
+  };
+  const two = ['/nasa/p/AAAAA11111/', '/nasa/p/BBBBB22222/'];
+  assert.deepEqual(at(igPost({ kinds: 'iv', at: 0 })), [[true, 0]]);
+  assert.deepEqual(at(igPost({ kinds: 'iv', at: 1 })), [[false, 1]]);
+  assert.deepEqual(at(igPost({ kinds: 'iv', at: 0 }), two), []);
+  assert.deepEqual(at(igPost({ kinds: 'iv', at: 1 }), two), [[false, 1]]);
+});
+
 test('Instagram 图片帖：接口读不到、回的是另一条帖子时，只给网页上已经显示出来的，并标明不全', async () => {
   for (const read of [async () => null, async () => igReply('iiii', 50)]) {
     const got = await ig.images(igPost({ kinds: 'iiii', at: 0, mounted: [0, 1] }), igHome, read);

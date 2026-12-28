@@ -338,7 +338,7 @@
   "正在下载图片": "Descargando imágenes",
   "图片没取到": "No se pudieron obtener las imágenes",
   "小红书的图片服务器没有回应，过一会儿再试。": "El servidor de imágenes de RedNote no respondió. Vuelve a intentarlo en un momento.",
-  "没读到这条帖子的原图，这里是网页上已经显示出来的图，尺寸可能小一些，也可能不全。登录 Instagram 以后再试。": "No se pudieron leer las imágenes originales de esta publicación, así que aparecen las que ya se ven en la página. Pueden ser más pequeñas o faltar algunas. Inicia sesión en Instagram e inténtalo de nuevo.",
+  "没读到这条帖子的原图，这里是网页上已经显示出来的图，尺寸可能小一些，也可能不全。没登录 Instagram 的话登录以后再试，登录了就过一会儿再试。": "No se pudieron leer las imágenes originales de esta publicación, así que aparecen las que ya se ven en la página. Pueden ser más pequeñas o faltar algunas. Si no has iniciado sesión en Instagram, hazlo e inténtalo de nuevo; si ya la has iniciado, prueba de nuevo en un momento.",
   "网站的图片服务器没有回应，过一会儿再试。": "El servidor de imágenes del sitio no respondió. Vuelve a intentarlo en un momento.",
   "图片下载好了": "Imágenes descargadas",
   "「{file}」在浏览器的下载文件夹里。": "“{file}” está en la carpeta de descargas del navegador.",

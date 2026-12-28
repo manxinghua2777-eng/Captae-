@@ -1376,16 +1376,19 @@
     wireMenu(mm);
     place();
     if (o.image) {
-      const own = site && site.note ? site.note(o.noteBox, location) : null;
-      let im = own && site.images ? site.images(o.noteBox) : null;
+      const box = o.noteBox;
+      const own = site && site.note ? site.note(box, location) : null;
+      let im = own && site.images ? site.images(box) : null;
       // Instagram 要问一次接口才知道整条帖子的图：等的时候菜单里先说在读
       if (im && typeof im.then === 'function') {
         el.replaceChildren(h('div', { class: 'h' }, h('span', { class: 't', text: tr('这条帖子') })), h('div', { class: 'cx-wait' }, spinner(), tr('正在读取帖子…')));
         place();
         im = await im.catch(() => null);
         if (menu !== mm) return;
+        // 等的时候翻到了视频那张（按钮改成管视频），或者换了一条帖子：读回来的不是现在看的，收起
+        if (o.noteBox !== box || site.note(box, location)?.key !== own.key) return closeMenu(false);
       }
-      const meta = (site.imageMeta && site.imageMeta(o.noteBox)) || {};
+      const meta = (site.imageMeta && site.imageMeta(box)) || {};
       mm.m = { kind: 'images', own, url: own ? own.url : '', list: im ? im.list : [], active: im ? im.active : undefined, partial: !!(im && im.partial), name: (im && im.title) || meta.title || (own ? own.key : document.title), author: (im && im.author) || meta.author || '' };
       if (DEBUG) o.host.dataset.captaeImages = `${own ? own.key : ''}|${mm.m.list.length}|${mm.m.active}`;
       renderImages(mm, true);
@@ -1542,7 +1545,7 @@
       { imgs: m.list.map((_, i) => i), label: tr('全部{n}张原图', { n }), sub: tr('打成一个 .zip'), rec: true },
       ...m.list.map((_, i) => ({ imgs: [i], label: tr('第{k}张§图片帖菜单里单独下其中一张', { k: posOf(m, i) }), sep: i === 0 })),
     ];
-    if (n && m.partial) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: tr('没读到这条帖子的原图，这里是网页上已经显示出来的图，尺寸可能小一些，也可能不全。登录 Instagram 以后再试。') })));
+    if (n && m.partial) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: tr('没读到这条帖子的原图，这里是网页上已经显示出来的图，尺寸可能小一些，也可能不全。没登录 Instagram 的话登录以后再试，登录了就过一会儿再试。') })));
     mm.opts = opts;
     opts.forEach((o, k) => {
       if (o.sep) kids.push(h('div', { class: 'cx-sep', attrs: { role: 'separator' } }));
