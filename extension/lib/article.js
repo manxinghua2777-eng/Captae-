@@ -125,9 +125,20 @@ export function readPost(a, p) {
   };
 }
 
+/** 引用的帖子是哪条 → {user, id, url}；没有引用、认不出时 null。它自己里面常常没有链接，地址在外面那层盖满整块的链接上 */
+export function quotedPost(a) {
+  const q = quoteOf(a);
+  const m = q && [...(q.closest('[role="link"]') || q).querySelectorAll('a[href*="/status/"]')].map(l => (l.getAttribute('href') || '').match(/\/(\w{1,15})\/status\/(\d+)/)).find(Boolean);
+  return m ? { user: m[1], id: m[2], url: `https://x.com/${m[1]}/status/${m[2]}` } : null;
+}
+
+/** 网页上引用的帖子的正文有多长 */
+export const quoteLength = a => { const q = quoteOf(a); return q ? txt(postText(q)).length : 0; };
+
 /** 帖子的正文、图片、视频、链接卡片和引用的帖子 → {md, images}，和 toMarkdown 一样，图片的地址先写成占位。
- *  photos：帖子元素 → 图片地址（x.js 的 images）；orig：网页上显示的是译文时，读到的原文（toMarkdown 的结果），label 是 X 写的「翻译自 英语」 */
-export function postMarkdown(a, { url, photos, orig = null, label = '' }) {
+ *  photos：帖子元素 → 图片地址（x.js 的 images）；orig：网页上显示的是译文时，读到的原文（toMarkdown 的结果），label 是 X 写的「翻译自 英语」；
+ *  quoteCut：引用的帖子在网页上只有前一段，末尾加「…」链接到那条帖子 */
+export function postMarkdown(a, { url, photos, orig = null, label = '', quoteCut = false }) {
   const images = [];
   const img = (u, alt = '') => { images.push({ url: u, alt: '' }); return `![${alt}](\u0000IMG${images.length - 1}\u0000)`; };
   const mid = u => (String(u).match(/\/media\/([\w-]+)/) || [])[1] || u;
@@ -138,11 +149,13 @@ export function postMarkdown(a, { url, photos, orig = null, label = '' }) {
     if (!inQuote) return photos(art);
     return art === q ? inQuote.map(bigImage) : photos(art).filter(u => !inQuote.some(x => mid(x) === mid(u)));
   };
-  const one = (art, link) => {
+  const one = (art, link, cut) => {
     const el = postText(art);
-    const parts = el ? [toMarkdown(el).md] : [];
-    for (const u of pics(art)) parts.push(img(u));
-    for (const v of own(art, 'video')) parts.push(v.poster ? `[${img(v.poster, '▶')}](${link})` : `[▶](${link})`);
+    const parts = el ? [toMarkdown(el).md + (cut ? ` […](${link})` : '')] : [];
+    // 有的视频封面也是 /media/ 的图，播放器里另有一张同样的 <img>：下面按视频写，不再算配图
+    const videos = own(art, 'video'), posters = videos.map(v => mid(v.poster || ''));
+    for (const u of pics(art)) if (!posters.includes(mid(u))) parts.push(img(u));
+    for (const v of videos) parts.push(v.poster ? `[${img(v.poster, '▶')}](${link})` : `[▶](${link})`);
     // 链接卡片：X 会把正文结尾的那个链接收进卡片里，不写出来就丢了
     const card = own(art, 'a[href^="http"]').find(l => l.querySelector('img[src*="/card_img/"]') && txt(l));
     if (card) parts.push(`[${txt(card).replace(/([\\`*_[\]])/g, '\\$1')}](${card.href.replace(/\)/g, '%29')})`);
@@ -152,12 +165,10 @@ export function postMarkdown(a, { url, photos, orig = null, label = '' }) {
   if (orig) parts.splice(postText(a) ? 1 : 0, 0, '---', orig.md);
   if (label) parts.unshift(`*${label.replace(/\*/g, '')}*`);
   if (q) {
-    // 引用的帖子自己里面常常没有链接，地址在它外面那层盖满整块的链接上
-    const m = [...(q.closest('[role="link"]') || q).querySelectorAll('a[href*="/status/"]')].map(l => (l.getAttribute('href') || '').match(/\/(\w{1,15})\/status\/(\d+)/)).find(Boolean);
-    const link = m ? `https://x.com/${m[1]}/status/${m[2]}` : '';
-    const who = m ? m[1] : (txt(q.querySelector('[data-testid="User-Name"]')).match(/@(\w{1,15})/) || [])[1];
+    const p = quotedPost(a), link = p ? p.url : '';
+    const who = p ? p.user : (txt(q.querySelector('[data-testid="User-Name"]')).match(/@(\w{1,15})/) || [])[1];
     const at = who ? '@' + who.replace(/_/g, '\\_') : '';
-    const body = [m ? `[${at}](${link})` : at, ...one(q, link || url)].filter(Boolean).join('\n\n');
+    const body = [p ? `[${at}](${link})` : at, ...one(q, link || url, quoteCut && !!p)].filter(Boolean).join('\n\n');
     parts.push(body.split('\n').map(l => l.trim() ? '> ' + l : '>').join('\n'));
   }
   return { md: parts.filter(Boolean).join('\n\n'), images };
@@ -328,4 +339,4 @@ export function frontMatter(a) {
 }
 
 /** 文件名里不能有的字符换掉，最长 80 个字 */
-export const safeName = s => (String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim() || 'article');
+export const safeName = s => (String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[\s.]+$/, '') || 'article');

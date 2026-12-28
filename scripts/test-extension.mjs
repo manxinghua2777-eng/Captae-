@@ -242,6 +242,19 @@ test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文
   assert.equal(article.articleCard(art, p.key), false);
   post({ links: [link(false), link(true)] });
   assert.equal(article.articleCard(art, p.key), true);
+
+  // 视频的封面也可能是 /media/ 的图，站点模块会把播放器里那张当成配图：只按视频写一次
+  const poster = 'https://pbs.twimg.com/media/VVV111?format=jpg&name=medium';
+  post({ video: [at(art, { poster })] });
+  const photos = a => (a === art ? ['https://pbs.twimg.com/media/VVV111?format=jpg&name=large', 'https://pbs.twimg.com/media/PPP222?format=jpg&name=large'] : []);
+  Object.assign(quoted, { tagName: 'ARTICLE', closest: () => null, querySelector: () => null, querySelectorAll: () => [] });
+  const out = article.postMarkdown(art, { url: p.url, photos });
+  assert.deepEqual(out.images.map(i => i.url), ['https://pbs.twimg.com/media/PPP222?format=jpg&name=large', poster]);
+
+  // 引用的帖子是哪条：地址在外面那层链接上
+  Object.assign(quoted, { closest: () => ({ querySelectorAll: () => [{ getAttribute: () => '/q_b/status/2136000000000000001' }] }) });
+  assert.deepEqual(article.quotedPost(art), { user: 'q_b', id: '2136000000000000001', url: 'https://x.com/q_b/status/2136000000000000001' });
+  assert.equal(article.safeName('We’ve improved sound generation.'), 'We’ve improved sound generation');
 });
 
 test('字幕语言代码：B 站 AI 字幕 ai-zh 的语言是 zh（原来取成 ai，显示成「ai（ZH）」）', () => {
