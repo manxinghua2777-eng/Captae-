@@ -2129,7 +2129,7 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
   桌面端「浏览器插件」页也这么说。网页里的旧部件在插件重新加载后自己拆掉（`content.js` 的 teardown，原来就有）。
 - Linux 的 AppImage：给用户「加载已解压」的插件文件夹原来在 AppImage 的临时挂载点里（`/tmp/.mount_xxx/…`），Captae 一退出就没了。
   改成和宿主一样拷一份到数据目录的 `extension/`（`ext_cmds::stable_extension_dir`），内容变了才重拷，插件从这里重新加载自己。
-- macOS：给用户的原来是 `Captae.app/Contents/Resources/extension`，浏览器选文件夹的窗口把 .app 当成一个文件，灰的、点不进去（2026-12-28 用户群里报的）。
+- macOS：给用户的原来是 `Captae.app/Contents/Resources/extension`，浏览器选文件夹的窗口把 .app 当成一个文件，灰的、点不进去（2026-12-28 用户群里报的）。按 ⇧⌘G 粘贴 .app 里的位置也不行：那位用户的录屏里，一确认整个窗口就关了，Chrome 不报错、也没装上（原因没查实）。
   改成打开「浏览器插件」页或者点「安装插件」时拷一份到「影片 › Captae」的 `Captae Extension/`。不放数据目录：它在「资源库」里，选文件夹时默认看不见。
   没拷过的不在启动时建。以前从 .app 里装上的照样能用，也照样跟着换。
 - 拷出来的这份在启动时先更新、再开本机控制接口：插件从接口听说 Captae 更新了就重新加载，同一版只试一次，晚了会读到旧文件。

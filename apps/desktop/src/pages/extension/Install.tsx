@@ -68,12 +68,12 @@ export function Install({ st, path }: { st: ExtStatus | null; path: string | nul
               <span className="n num">3</span>
               <div>
                 <b>{t("点「加载已解压的扩展程序」，选中这个文件夹")}</b>
-                <p>{copied ? t("在「影片 › Captae」里。从访达把它拖进扩展程序页也能装") : t("插件就在 Captae 里，不用另外下载")}</p>
+                <p>{copied ? t("在「影片 › Captae」里。侧边栏没有「影片」的话，把它从访达直接拖进扩展程序页") : t("插件就在 Captae 里，不用另外下载")}</p>
                 <div className="cp-path">
                   <span className="mono" title={path || undefined}>
                     {path === null ? "…" : path || t("找不到插件文件夹，重新安装 Captae 试试")}
                   </span>
-                  <TipIcon size="sm" icon={Copy01Icon} label={t("复制位置")} disabled={!path} onClick={() => path && copyWithToast(path, t("已复制"), isMac ? t("在选文件夹的窗口里按 ⇧⌘G，再粘贴这个位置") : t("在「加载已解压的扩展程序」里粘贴这个位置"))} />
+                  <TipIcon size="sm" icon={Copy01Icon} label={t("复制位置")} disabled={!path} onClick={() => path && copyWithToast(path, t("已复制"), copied ? t("在选文件夹的窗口里按 ⇧⌘G，再粘贴这个位置") : t("在「加载已解压的扩展程序」里粘贴这个位置"))} />
                   <TipIcon size="sm" icon={Folder01Icon} label={t(REVEAL)} disabled={!path} onClick={() => path && revealPath(path)} />
                 </div>
               </div>
