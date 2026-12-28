@@ -32,6 +32,11 @@ if [[ "$VER" != "$CONF_VER" ]]; then
   exit 1
 fi
 COMMIT="$(git -C "$ROOT" rev-parse "$TAG^{commit}")"
+# 签名用的权限文件和 dmg 的版式取自当前的工作区，要和标签那个提交一样（脚本可以比标签新：标签打好以后才改好的检查脚本照样能用）
+if ! git -C "$ROOT" diff --quiet "$COMMIT" -- apps/desktop/src-tauri/entitlements apps/desktop/src-tauri/dmg; then
+  echo "apps/desktop/src-tauri 里的 entitlements 或 dmg 和标签 ${TAG} 的不一样，先换回标签那一版再签" >&2
+  exit 1
+fi
 PKG="Captae_${VER}_x64-unsigned.app.tar.gz"
 DIR="$ROOT/target/release/intel-$VER"
 mkdir -p "$DIR"
@@ -44,6 +49,12 @@ fi
 found=""
 want=""
 for r in $runs; do
+  # 只认手动运行的 release-winlinux.yml：别的流水线、别人的 PR 也能在日志里打出同样的几行，那种编出来的不能签
+  from="$(gh api "repos/$REPO/actions/runs/$r" --jq '.path + " " + .event')"
+  if [[ "$from" != ".github/workflows/release-winlinux.yml workflow_dispatch" ]]; then
+    echo "第 $r 次运行不是手动运行的 release-winlinux.yml（是 ${from}），不用" >&2
+    continue
+  fi
   log="$(gh run view "$r" --repo "$REPO" --log 2>/dev/null | grep -oE 'CAPTAE-(COMMIT [0-9a-f]{40}|SHA256 [0-9a-f]{64}  [^ ]+)' || true)"
   want="$(awk -v f="$PKG" '$1 == "CAPTAE-SHA256" && $3 == f {print $2; exit}' <<<"$log")"
   if [[ -n "$want" ]] && grep -qx "CAPTAE-COMMIT $COMMIT" <<<"$log"; then

@@ -171,7 +171,7 @@ If something reads awkwardly, Issues and PRs are welcome (how to write translati
 
 ## Install (macOS, Apple Silicon)
 
-1. Open `Captae_<version>_aarch64.dmg` (on Intel Macs, `_x64.dmg`, available in versions after 1.0.0; without visual search) and drag Captae into Applications.
+1. Open `Captae_<version>_aarch64.dmg` (on Intel Macs, `_x64.dmg`, available in versions after 1.0.0; no visual search, and re-encoding runs on the CPU) and drag Captae into Applications.
 2. The app is signed with an Apple Developer ID certificate and notarized by Apple. The first time you open it, macOS asks whether you're sure you want to open an app downloaded from the internet; click “Open”.
    Packages you build from source yourself aren't notarized (see “Development” below), so macOS blocks them the first time: go to System Settings › Privacy & Security and click “Open Anyway” at the bottom.
 3. yt-dlp, deno, ffmpeg and aria2, used for downloading, converting and speeding up downloads, are all included. There's nothing else to install.

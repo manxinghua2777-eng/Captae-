@@ -15,7 +15,7 @@
 //! | [`search`] | 查询：减语言平均向量、打分、两道门、按素材分组 | 不要 |
 //! | [`selfcheck`] | 模型自检：下好以后拿固定输入算一遍和参考向量比，算不对就不用它 | 不要（算的那一步要） |
 //!
-//! **精度按平台选**（[`Precision`]）：macOS 用 int8，Linux、Windows 用 fp16。2026-12-03 在四台机器上量过：int8 的模型只在 macOS 上算得对，
+//! **精度按平台选**（[`Precision`]）：Apple 芯片的 Mac 用 int8，Linux、Windows、Intel 芯片的 Mac 用 fp16。2026-12-03 在四台机器上量过：int8 的模型只在 Apple 芯片的 Mac 上算得对，
 //! 别的平台上图片向量和 fp32 的余弦只有 0.65–0.91，建出来的索引搜不出东西；fp16 在各平台上都对（`docs/DESIGN.md` 6.3 有表）。
 //!
 //! 不开 `vision` 特性（手机端、`default-features = false` 的 `captae-api`）时照样编：状态里 `available` 是假的，搜不出画面，别的不受影响。
@@ -56,7 +56,7 @@ pub const PRECISION_ENV: &str = "CAPTAE_VISION_PRECISION";
 /// 模型用哪种精度。两种各有自己的一组模型文件（`manifest.json`）、平均向量（`data/mean_*_<精度>.f32`）和素材库里记的名字，互不通用
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Precision {
-    /// 量化成 8 位整数的：小（共 412 MB）、快。只在 macOS 上算得对
+    /// 量化成 8 位整数的：小（共 412 MB）、快。只在 Apple 芯片的 Mac 上算得对
     Int8,
     /// 半精度浮点的：共 785 MB，在各平台上算出来和 fp32 一样（余弦 0.9996 以上）
     Fp16,

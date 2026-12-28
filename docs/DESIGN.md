@@ -2151,6 +2151,7 @@ Captae 更新带来了更新的 yt-dlp、而 yt-dlp 的自动更新关着（或�
   （Tauri 打包时自己生成的那份在重签之前，不能用；先查没有硬链接，插件用 Rust 的 tar 包解不开硬链接；`COPYFILE_DISABLE`、`--no-mac-metadata` 不打进 ._ 文件和扩展属性），
   用 `scripts/sign-update.sh` 签名，`scripts/check-update-package.sh` 检查（签名；照插件的做法解开以后 codesign、Gatekeeper、公证结果、版本、符号链接数）。
 - macOS 的 Intel 版：`release-winlinux.yml` 的 `macos-intel` 编好以后，`scripts/release-macos-intel.sh <标签>` 取回来走同样的步骤，更新包叫 `Captae_<版本>_x64.app.tar.gz`（第 12 节）。
+  `release-sign-updates.sh` 只传更新包：`Captae_<版本>_aarch64.dmg`、`Captae_<版本>_x64.dmg` 两个安装包都要自己先传到草稿 Release。
 - Windows、Linux：`release-winlinux.yml` 照旧在 GitHub 的机器上打包、检查、挂到草稿 Release，只多在日志里打印每个安装包的 SHA256（`CAPTAE-SHA256` 开头）。
   一个平台没打成就只重打那一个（`only`）；代码总取标签，检查脚本取运行流水线的那个提交，这时签名脚本用 `--run "<第一次> <重打那次>"` 把两次的日志都给它。
   编译器钉在候选包测过的那一版（流水线里的 `RUST`），不跟着 stable 走。

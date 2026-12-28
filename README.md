@@ -175,7 +175,7 @@ Claude、Cursor 这些 AI 助手也能通过 MCP 让它下载、找素材、转�
 
 ## 安装（macOS，Apple Silicon）
 
-1. 打开 `Captae_<版本>_aarch64.dmg`（Intel 芯片的 Mac 用 `_x64.dmg`，1.0.0 以后的版本才有；没有搜画面），把 Captae 拖进 Applications（「应用程序」文件夹）。
+1. 打开 `Captae_<版本>_aarch64.dmg`（Intel 芯片的 Mac 用 `_x64.dmg`，1.0.0 以后的版本才有；没有搜画面，重新编码只用 CPU），把 Captae 拖进 Applications（「应用程序」文件夹）。
 2. 安装包用 Apple 的开发者证书签了名，经过 Apple 公证。第一次打开时系统会问一句「是从互联网下载的，确定要打开吗？」，点「打开」就行。
    自己从源码打的包没有公证（见下面「开发」），第一次打开会被系统拦：到「系统设置 › 隐私与安全性」底部点「仍要打开」。
 3. 下载、转换、加速要用的 yt-dlp、deno、ffmpeg、aria2 都在安装包里，不用另外装。

@@ -18,7 +18,8 @@ fn is_lib(name: &str) -> bool {
     if cfg!(windows) {
         name.eq_ignore_ascii_case("onnxruntime.dll")
     } else if cfg!(target_os = "macos") {
-        name.starts_with("libonnxruntime") && name.ends_with(".dylib")
+        // libonnxruntime.dylib、libonnxruntime.1.32.0.dylib；旁边的 libonnxruntime_providers_shared.dylib 不是
+        name.starts_with("libonnxruntime.") && name.ends_with(".dylib")
     } else {
         // libonnxruntime.so、libonnxruntime.so.1、libonnxruntime.so.1.32.0
         name == "libonnxruntime.so" || name.starts_with("libonnxruntime.so.")
@@ -65,6 +66,6 @@ mod tests {
         }
         let got = in_dir(dir.path()).unwrap();
         assert_eq!(got.file_name().unwrap().to_str().unwrap(), *names.last().unwrap());
-        assert!(is_lib(names[0]) && !is_lib("libonnxruntime_providers_shared.so") && !is_lib("onnxruntime.pdb"));
+        assert!(is_lib(names[0]) && !is_lib("libonnxruntime_providers_shared.so") && !is_lib("libonnxruntime_providers_shared.dylib") && !is_lib("onnxruntime.pdb"));
     }
 }

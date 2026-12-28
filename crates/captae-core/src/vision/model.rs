@@ -338,7 +338,7 @@ pub(crate) mod testkit {
         Files { image: hub.join(format!("onnx/vision_model_{}.onnx", p.name())), text: hub.join(format!("onnx/text_model_{}.onnx", p.name())), tokenizer: hub.join("tokenizer.json") }
     }
 
-    /// int8 的（macOS 正式用的精度）
+    /// int8 的（Apple 芯片的 Mac 正式用的精度）
     pub fn int8(models: &Path) -> Files {
         of(models, Precision::Int8)
     }
@@ -490,8 +490,8 @@ mod tests {
         assert_eq!(e.loaded(), (false, false));
     }
 
-    /// macOS 正式用的 int8：S2 第 3 节量的是文字最小 0.9926、图片 0.981–0.988（base-256 的数；int8 的图片塔本来就到不了 0.99，命中率没受影响）。
-    /// 只在 macOS 上有这条：别的平台上 int8 算不对（图片 0.65–0.91），那里不用它
+    /// Apple 芯片的 Mac 正式用的 int8：S2 第 3 节量的是文字最小 0.9926、图片 0.981–0.988（base-256 的数；int8 的图片塔本来就到不了 0.99，命中率没受影响）。
+    /// 只在 Apple 芯片的 Mac 上有这条：别的平台上 int8 算不对（图片 0.65–0.91），那里不用它
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn int8_embeddings_stay_close_to_python() {
@@ -538,7 +538,7 @@ mod tests {
         mean_vectors_match(Precision::Fp16, &m);
     }
 
-    /// 只在 macOS 上有这条（别的平台上 int8 的文字塔也偏：对 fp32 的余弦 0.955–0.988）
+    /// 只在 Apple 芯片的 Mac 上有这条（别的平台上 int8 的文字塔也偏：对 fp32 的余弦 0.955–0.988）
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn mean_vectors_match_the_bank_int8() {

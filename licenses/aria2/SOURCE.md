@@ -12,7 +12,7 @@
 ## macOS（arm64、x86_64）
 
 `Captae.app/Contents/MacOS/aria2c`：官方没有 macOS 二进制，由 `scripts/fetch-sidecars.sh` 从下面的官方源码包编译
-（和 Linux 版同一组源码包、同样的功能选项，按 macOS 12.0 编；脚本里写死了每个源码包的校验值和全部编译参数，照着运行就能得到同样的程序）。
+（和 Linux 版同一组源码包、同样的功能选项，按 macOS 12.3 编；脚本里写死了每个源码包的校验值和全部编译参数，照着运行就能得到同样的程序）。
 依赖库都编成静态库链进 aria2c，只动态依赖 macOS 自带的库（libSystem、libc++、Security 框架）；aria2 本身没有改动。
 
 | 库 | 版本 | 许可证 | 源码 |
