@@ -40,7 +40,7 @@ import type { DepStatus } from "@/lib/types";
 import { installWhisper, modelInfo, useWhisper } from "@/lib/whisper";
 import { Icon, IconSwap, ProgressBar, Swap, type HugeIcon } from "@/parts";
 import { useConfigWriter } from "@/pages/agent/ConfigWrite";
-import { seenBrowser } from "@/pages/extension/model";
+import { inMovies, seenBrowser } from "@/pages/extension/model";
 import { ART, type Art } from "./scenes";
 import { installExtension, useOb } from "./state";
 
@@ -188,6 +188,9 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
   const ext = useOb((s) => s.ext);
   const wait = useOb((s) => s.extWait);
   const err = useOb((s) => s.extErr);
+  const path = useOb((s) => s.extPath);
+  // macOS 上插件拷到了「影片 › Captae」没有；位置还没回来时先按拷好了说，免得这行字换一下
+  const inCopy = path === null ? isMac : inMovies(path);
   const known = BROWSERS.find((b) => b.value === browser);
   const name = known?.label ?? "Chrome";
   const state = ext?.connected ? "on" : err ? "err" : wait ? "wait" : "off";
@@ -198,7 +201,7 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
       : state === "err"
         ? err
         : state === "wait"
-          ? isMac
+          ? inCopy
             ? t("打开「开发者模式」，点「加载已解压的扩展程序」，选「影片 › Captae」里的 Captae Extension")
             : t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选 extension 文件夹")
           : t("会打开{name}的扩展程序页面，照着装好就行", { name });

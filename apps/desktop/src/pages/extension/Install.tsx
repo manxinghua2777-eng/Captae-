@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { t, tx } from "@/i18n";
 import { useApp } from "@/lib/store";
-import { isMac, REVEAL } from "@/lib/os";
+import { REVEAL } from "@/lib/os";
 import { Collapse, Icon, TipIcon } from "@/parts";
 import { copyWithToast } from "@/shell/actions";
 import { chooseBrowser, openExtPage, revealPath } from "./act";
-import { browserOf, browserOptions, type ExtStatus } from "./model";
+import { browserOf, browserOptions, inMovies, type ExtStatus } from "./model";
 
 export function Install({ st, path }: { st: ExtStatus | null; path: string | null }) {
   const b = browserOf(useApp((s) => s.settings?.browser) || "chrome");
@@ -20,7 +20,7 @@ export function Install({ st, path }: { st: ExtStatus | null; path: string | nul
   const [open, setOpen] = useState<boolean | null>(null);
   const shown = open ?? !connected;
   // macOS：.app 里的东西浏览器选不了，后端拷了一份到「影片 › Captae」；没拷成时给的还是 .app 里的位置，照旧说
-  const copied = isMac && !!path?.includes("/Movies/Captae/");
+  const copied = inMovies(path);
 
   return (
     <section className="cp-sec">
