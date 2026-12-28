@@ -43,7 +43,7 @@ struct Want {
 }
 
 /// macOS 正式用的 int8。S2 的数（base-224 int8，α = 0.5）：主集中文 12/15、13/15，英文 14/15、15/15
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn s2_test_set_hit_rates_and_gates_int8() {
     let Some(m) = s2_models("s2_test_set_hit_rates_and_gates_int8") else { return };

@@ -65,10 +65,11 @@ pub enum Precision {
 impl Precision {
     pub const ALL: [Precision; 2] = [Precision::Int8, Precision::Fp16];
 
-    /// 这个平台正式用哪种：macOS 用 int8（S2 和第 2 阶段 C 的命中率都是在它上面量的），别的用 fp16。
+    /// 这个平台正式用哪种：Apple 芯片的 Mac 用 int8（S2 和第 2 阶段 C 的命中率都是在它上面量的），别的用 fp16。
+    /// Intel 芯片的 Mac 上没量过，x86_64 的 Linux、Windows 上 int8 都不对，所以也用 fp16（要自己放运行库才用得上，见 `model::runtime_available`）。
     /// 为什么不都用 fp16：大一倍，在 CPU 上还慢两成、内存多；为什么 Linux、Windows 不用 fp32：下载 1.5 GB，只快一成
     pub const fn platform() -> Precision {
-        if cfg!(target_os = "macos") {
+        if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
             Precision::Int8
         } else {
             Precision::Fp16
@@ -275,7 +276,7 @@ fn manifest_now(core: &Core) -> Manifest {
     Manifest::builtin()
 }
 
-/// ONNX Runtime 的动态库另外去哪找（Linux、Windows）：附带程序的目录、模型目录的 runtime/
+/// ONNX Runtime 的动态库另外去哪找（Apple 芯片的 Mac 以外）：附带程序的目录、模型目录的 runtime/
 #[cfg(feature = "vision")]
 fn lib_dirs(core: &Core) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = core.toolbox().sidecar_dir.into_iter().collect();
