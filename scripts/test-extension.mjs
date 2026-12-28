@@ -200,7 +200,9 @@ test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文
     querySelectorAll: () => buttons,
     cloneNode: () => ({ textContent: s, querySelectorAll: () => [] }),
   });
-  const post = els => Object.assign(art, { querySelectorAll: sel => els[sel.startsWith('a[') ? 'links' : 'texts'] || [] });
+  // 引用的帖子是嵌着的 <article>
+  Object.assign(quoted, { parentElement: { closest: () => art }, contains: e => e.closest('article') === quoted });
+  const post = els => Object.assign(art, { querySelectorAll: sel => (sel === 'article' ? [quoted] : sel.startsWith('a[') ? els.links || [] : sel.includes('tweetText') ? els.texts || [] : els[sel] || []) });
 
   // 引用的帖子的正文排在前面也不取
   const own = text(art, '\n 第一行  标题\n第二行');
@@ -228,6 +230,11 @@ test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文
   assert.equal(article.moreButton(art), null);
   post({ texts: [text(art, '没有折叠')] });
   assert.equal(article.moreButton(art), null);
+
+  // 旧版网页的「显示更多」在正文外面
+  const oldMore = at(art, { textContent: 'Show more' });
+  post({ texts: [text(art, '前一段')], '[data-testid="tweet-text-show-more-link"]': [oldMore] });
+  assert.equal(article.moreButton(art), oldMore);
 
   // 长文卡片：指向这条帖子、里面有图的链接；时间那个链接里没有图
   const link = img => at(art, { querySelector: () => (img ? {} : null) });

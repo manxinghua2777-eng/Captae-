@@ -4,6 +4,10 @@
  * 视频的编号取封面地址：amplify_video_thumb/<媒体编号>/（老视频 ext_tw_video_thumb），GIF 是 tweet_video_thumb/<文件名>。
  * 下载引擎读帖子地址回的 id 就是媒体编号，GIF 的封面地址里是同一个文件名（都实测过），交出去之前拿它们比（content.js 的 verify）。 */
 
+/** X 长文的正文。X 同时在用两套网页，给哪一套由 X 定（2026-12-28 用户群里有人还是旧版，长文存不了）：
+ *  新版是 .x-article-body；旧版是 data-testid="twitterArticleRichTextView"（标题 twitter-article-title，连封面、标题包在 twitterArticleReadView 里） */
+export const ARTICLE_BODY = '.x-article-body, [data-testid="twitterArticleRichTextView"], [data-testid="longformRichTextComponent"]';
+
 const POST = /^\/(\w{1,15})\/status\/(\d+)$/;
 
 /** 这条帖子自己的地址：属于这个 <article> 的第一个帖子链接（引用帖的链接、引用帖外面那层的链接都不算） */
@@ -109,7 +113,7 @@ export function toolSlots(doc = document) {
   const out = [];
   for (const a of doc.querySelectorAll('article')) {
     if (a.parentElement?.closest('article')) continue;
-    if (a.querySelector('.x-article-body')) continue;
+    if (a.querySelector(ARTICLE_BODY)) continue;
     const bar = actionBar(a, [...a.querySelectorAll('video')]);
     if (!bar) continue;
     out.push({ bar: bar.group, parent: bar.share.parentElement, before: bar.share, ref: bar.share, style: 'x', post: a });

@@ -2290,17 +2290,21 @@ svg { display: block; flex: none; }
    * 右键菜单里也有（background.js 的 captae-ximg、captae-md），其他网页的文章也能从右键菜单存。
    * 帖子数据、卡片和出图在 lib/xcard.js，读文章、转 Markdown 在 lib/article.js，打包在 lib/zip.js（用到时才加载）。 */
   const onX = /(^|\.)(x|twitter)\.com$/.test(location.hostname);
-  // X 长文：单独的文章页，或者文章嵌在帖子里的帖子页（/status/，网页上有 .x-article-body）
-  const isArticlePage = () => (/(^|\.)mp\.weixin\.qq\.com$/.test(location.hostname) && /^\/s/.test(location.pathname)) || (onX && (/\/article\/\d+/.test(location.pathname) || !!document.querySelector('.x-article-body')));
+  // X 长文的正文（新版、旧版网页的标记不一样，见 x.js）。站点模块没读到时只认新版
+  const X_BODY = site?.ARTICLE_BODY || '.x-article-body';
+  // X 长文：单独的文章页，或者文章嵌在帖子里的帖子页（/status/，网页上有长文的正文）
+  const isArticlePage = () => (/(^|\.)mp\.weixin\.qq\.com$/.test(location.hostname) && /^\/s/.test(location.pathname)) || (onX && (/\/article\/\d+/.test(location.pathname) || !!document.querySelector(X_BODY)));
   /** 鼠标停在哪一块上出「存成 Markdown」。公众号：正文（#js_content，上面再多算 120px 的标题和作者）。
    *  X 长文：文章嵌在帖子里时是整条帖子（<article>，帖子头、帖子文字、封面、标题、正文都在里面；这时不出「做成图片」，
    *  那张图只有帖子开头几行和一个链接，用处不大，要的话右键菜单里还有）；单独的文章页往上找到包着标题的那一栏（封面图、标题、作者、正文）。
    *  正文离页面顶上有 500 多像素，只认正文的话鼠标停在封面和标题上不出按钮 */
   const articleRoot = () => {
-    const b = document.querySelector(onX ? '.x-article-body' : '#js_content');
+    const b = document.querySelector(onX ? X_BODY : '#js_content');
     if (!b || !onX) return b;
     const post = b.closest('article');
     if (post) return post;
+    const view = b.closest('[data-testid="twitterArticleReadView"]');
+    if (view) return view;
     for (let e = b.parentElement; e && e !== document.body; e = e.parentElement) if (e.querySelector('h1')) return e;
     return b;
   };
@@ -2634,7 +2638,7 @@ svg { display: block; flex: none; }
   }
 
   /** X 上不带长文的普通帖子（最外层的） */
-  const plainPost = a => onX && !!a && a.tagName === 'ARTICLE' && !a.querySelector('.x-article-body');
+  const plainPost = a => onX && !!a && a.tagName === 'ARTICLE' && !a.querySelector(X_BODY);
   // 右键菜单只告诉后台点了哪个网页、哪个链接：点在哪条帖子上由网页部件自己记
   let ctxAt = null;
   if (onX) document.addEventListener('contextmenu', e => { ctxAt = e.target; }, true);
@@ -2666,7 +2670,10 @@ svg { display: block; flex: none; }
       b.click();
       for (let i = 0; i < 160; i++) {
         await new Promise(r => setTimeout(r, 50));
-        if (!A.moreButton(find())) return;
+        // 旧版网页上点了可能是打开这条帖子：换页的那一会儿找不到，接着等
+        let a = null;
+        try { a = find(); } catch { continue; }
+        if (!A.moreButton(a)) return;
       }
       // 没展开就不存：存下来的是半截，用户看不出来
       throw new Error(tr('读不到这条帖子'));
