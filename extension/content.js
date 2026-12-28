@@ -2643,7 +2643,10 @@ svg { display: block; flex: none; }
   function saveFromMenu(url) {
     if (!onX || (/\/article\/\d+/.test(location.pathname) && !url)) return saveArticle();
     const byId = id => (id ? [...document.querySelectorAll('article')].find(a => postId(a) === id) : null);
-    let a = byId(postFromUrl(url)) || (ctxAt && ctxAt.isConnected && ctxAt.closest?.('article')) || byId(postFromUrl(location.pathname));
+    const at = ctxAt && ctxAt.isConnected ? ctxAt : null, want = postFromUrl(url);
+    let a = byId(want);
+    // 点的链接指向的帖子不在这一页上（正文里贴的别的帖子的链接）：不能拿外面这条顶替。引用的帖子外面那层链接例外，跟着外面这条一起存
+    if (!a && (!want || at?.closest?.('[role="link"]')?.querySelector('article'))) a = at?.closest?.('article') || byId(postFromUrl(location.pathname));
     while (a && a.parentElement?.closest('article')) a = a.parentElement.closest('article');
     if (!a) return noteCard(tr('没找到帖子'), tr('在帖子上点右键，或者打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
     return saveArticle(plainPost(a) ? a : null);
