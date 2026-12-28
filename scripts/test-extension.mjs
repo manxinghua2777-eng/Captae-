@@ -16,6 +16,7 @@ const tt = await import('../extension/lib/sites/tiktok.js');
 const x = await import('../extension/lib/sites/x.js');
 const subs = await import('../extension/lib/subs.js');
 const sniff = await import('../extension/lib/sniff.js');
+const article = await import('../extension/lib/article.js');
 
 const loc = href => { const u = new URL(href); return { href: u.href, pathname: u.pathname, search: u.search, origin: u.origin, hostname: u.hostname }; };
 
@@ -188,6 +189,52 @@ test('X 图片帖：没有 /photo/ 链接时仍从 pbs.twimg.com/media/ 图片�
   assert.equal(ov.key, '1999');
   assert.equal(x.owner({ ...v, closest: sel => (sel === 'article' ? quoted : null) }, detailLoc), null);
   assert.equal(x.owner(v, loc('https://x.com/home')), null);
+});
+
+test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文卡片、引用的帖子不算到外面这条头上', () => {
+  const p = { url: 'https://x.com/dotey/status/2137449297092243533', user: 'dotey', key: '2137449297092243533' };
+  const art = {}, quoted = {};
+  const at = (a, o) => ({ closest: sel => (sel === 'article' ? a : null), ...o });
+  const text = (a, s, buttons = []) => at(a, {
+    textContent: s + buttons.map(b => b.textContent).join(''),
+    querySelectorAll: () => buttons,
+    cloneNode: () => ({ textContent: s, querySelectorAll: () => [] }),
+  });
+  const post = els => Object.assign(art, { querySelectorAll: sel => els[sel.startsWith('a[') ? 'links' : 'texts'] || [] });
+
+  // 引用的帖子的正文排在前面也不取
+  const own = text(art, '\n 第一行  标题\n第二行');
+  post({ texts: [text(quoted, '引用的话'), own] });
+  assert.equal(article.postText(art), own);
+  const a = article.readPost(art, p);
+  assert.equal(a.title, '第一行 标题');
+  assert.equal(a.author, '@dotey');
+  assert.equal(a.date, '2026-12-28', '日期从帖子编号算');
+  const head = article.frontMatter(a);
+  assert.ok(head.endsWith('---\n\n') && !head.includes('\n# '), '帖子不另起一行标题');
+  assert.ok(article.frontMatter({ ...a, noHeading: false }).endsWith('\n# 第一行 标题\n\n'), '文章照旧有标题');
+
+  // 太长的标题按码点截，不切开 emoji；没有正文的帖子用作者和编号
+  post({ texts: [text(art, '🧵'.repeat(70))] });
+  assert.equal(article.readPost(art, p).title, '🧵'.repeat(60) + '…');
+  post({ texts: [] });
+  assert.equal(article.readPost(art, p).title, '@dotey 2137449297092243533');
+
+  // 「显示更多」只认正文最后面的按钮
+  const more = { textContent: '显示更多' };
+  post({ texts: [text(art, '前一段 ', [more])] });
+  assert.equal(article.moreButton(art), more);
+  post({ texts: [at(art, { textContent: '按钮 后面还有字', querySelectorAll: () => [{ textContent: '按钮' }] })] });
+  assert.equal(article.moreButton(art), null);
+  post({ texts: [text(art, '没有折叠')] });
+  assert.equal(article.moreButton(art), null);
+
+  // 长文卡片：指向这条帖子、里面有图的链接；时间那个链接里没有图
+  const link = img => at(art, { querySelector: () => (img ? {} : null) });
+  post({ links: [link(false)] });
+  assert.equal(article.articleCard(art, p.key), false);
+  post({ links: [link(false), link(true)] });
+  assert.equal(article.articleCard(art, p.key), true);
 });
 
 test('字幕语言代码：B 站 AI 字幕 ai-zh 的语言是 zh（原来取成 ai，显示成「ai（ZH）」）', () => {

@@ -119,7 +119,7 @@
     if (m.t === 'ctx-download') startDownload({ url: m.url }, { q: 'best' }, { name: shortUrl(m.url), img: m.img || '', guess: true });
     if (m.t === 'ctx-share') shareAI({ url: m.url });
     if (m.t === 'ctx-ximg') xImage(postFromUrl(m.url));
-    if (m.t === 'ctx-md') saveArticle();
+    if (m.t === 'ctx-md') saveFromMenu(m.url);
     if (m.t === 'ctx-page') savePage();
     if (m.t === 'ctx-clone') cloneSite();
     if (/^clone-(progress|done|failed|cancelled)$/.test(m.t)) cloneUpdate(m);
@@ -2286,6 +2286,7 @@ svg { display: block; flex: none; }
   /* ---------------- X 帖子做成图片、文章存成 Markdown ----------------
    * 鼠标停在 X 的帖子上：帖子右上角（X 自己的按钮左边）出一个「做成图片」；停在公众号文章、X 长文章的正文上：正文右上角出「存成 Markdown」。
    * 同一时间只有一个，跟着鼠标换位置；出现、消失和视频上的按钮组一样（.cx-inj，配方 l1：停 100ms 才出现，150ms 进、100ms 出）。
+   * 打开一条普通帖子（/status/ 页）时，停在这条帖子上也出「存成 Markdown」；信息流里每条都出太吵，从右键菜单存。
    * 右键菜单里也有（background.js 的 captae-ximg、captae-md），其他网页的文章也能从右键菜单存。
    * 帖子数据、卡片和出图在 lib/xcard.js，读文章、转 Markdown 在 lib/article.js，打包在 lib/zip.js（用到时才加载）。 */
   const onX = /(^|\.)(x|twitter)\.com$/.test(location.hostname);
@@ -2346,7 +2347,7 @@ svg { display: block; flex: none; }
     tool.btn.addEventListener('click', e => {
       e.stopPropagation();
       if (tool.kind === 'ximg') xImage(tool.target);
-      else saveArticle();
+      else saveArticle(plainPost(tool.target) ? tool.target : null);
     });
     tool.el.addEventListener('focusout', () => setTimeout(() => { if (!tool.el.contains(root.activeElement)) hover(); }, 0));
     put(tool.el);
@@ -2371,6 +2372,8 @@ svg { display: block; flex: none; }
         let top = a;
         while (top && top.parentElement?.closest('article')) top = top.parentElement.closest('article');
         if (a && postId(a) && !toolPosts.has(top)) { target = a; kind = 'ximg'; }
+        // 打开的这一条帖子（回复不算）
+        else if (top && plainPost(top) && postId(top) === postFromUrl(location.pathname)) { target = top; kind = 'md'; }
       }
     }
     clearTimeout(tool.intent);
@@ -2630,12 +2633,65 @@ svg { display: block; flex: none; }
     focusIfKey(dl);
   }
 
-  /** 这一页的文章存成 Markdown：有图片时连图片打成 .zip（解压后 Markdown 和 images/ 在一起），没有图片就是一个 .md */
+  /** X 上不带长文的普通帖子（最外层的） */
+  const plainPost = a => onX && !!a && a.tagName === 'ARTICLE' && !a.querySelector('.x-article-body');
+  // 右键菜单只告诉后台点了哪个网页、哪个链接：点在哪条帖子上由网页部件自己记
+  let ctxAt = null;
+  if (onX) document.addEventListener('contextmenu', e => { ctxAt = e.target; }, true);
+  /** 右键菜单「存成 Markdown」。X 上：点在帖子的链接上是那条帖子，点在帖子里是那条（引用的帖子跟着外面这条一起存），
+   *  帖子页上点在别处是打开的那一条；带长文的帖子、单独的文章页存长文 */
+  function saveFromMenu(url) {
+    if (!onX || (/\/article\/\d+/.test(location.pathname) && !url)) return saveArticle();
+    const byId = id => (id ? [...document.querySelectorAll('article')].find(a => postId(a) === id) : null);
+    let a = byId(postFromUrl(url)) || (ctxAt && ctxAt.isConnected && ctxAt.closest?.('article')) || byId(postFromUrl(location.pathname));
+    while (a && a.parentElement?.closest('article')) a = a.parentElement.closest('article');
+    if (!a) return noteCard(tr('没找到帖子'), tr('在帖子上点右键，或者打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
+    return saveArticle(plainPost(a) ? a : null);
+  }
+
+  /** 帖子的正文等 → {md, images}。折叠的长帖先展开；网页上显示着译文时，切到原文读完再切回来，译文和原文都存 */
+  async function postBody(A, art, id, url) {
+    // 展开、切换以后帖子元素可能被 X 重新画过：每次按编号重新找
+    const find = () => {
+      const a = art.isConnected ? art : [...document.querySelectorAll('article')].find(x => postId(x) === id);
+      if (!a) throw new Error(tr('读不到这条帖子'));
+      return a;
+    };
+    const expand = async () => {
+      const b = A.moreButton(find());
+      if (!b) return;
+      b.click();
+      for (let i = 0; i < 160; i++) {
+        await new Promise(r => setTimeout(r, 50));
+        if (!A.moreButton(find())) return;
+      }
+      // 没展开就不存：存下来的是半截，用户看不出来
+      throw new Error(tr('读不到这条帖子'));
+    };
+    await expand();
+    const photos = a => (site?.images ? site.images(a).list.map(x => x.shown) : []);
+    const bar = A.postText(find()) && transBar(find());
+    const label = bar ? bar.label : '';
+    const read = orig => A.postMarkdown(find(), { url, photos, orig, label });
+    // 先读译文；原文读不到时至少有译文
+    const shown = read(null);
+    if (!label) return shown;
+    let orig = null;
+    if (await flipText(find(), id)) {
+      try { await expand(); orig = A.toMarkdown(A.postText(find())); } finally { await flipText(find(), id); }
+    }
+    if (!orig) return shown;
+    await expand();
+    return read(orig);
+  }
+
+  /** 这一页的文章（post：X 的这条帖子）存成 Markdown：有图片时连图片打成 .zip（解压后 Markdown 和 images/ 在一起），没有图片就是一个 .md */
   let mdBusy = false;
-  async function saveArticle() {
+  async function saveArticle(post = null) {
     if (mdBusy) return;
     const A = await lib('article').catch(() => null);
-    const a = A && A.readArticle();
+    const p = post && site?.note ? site.note(post) : null;
+    const a = A && (post ? p && !A.articleCard(post, p.key) && A.readPost(post, p) : A.readArticle());
     if (!a) return noteCard(tr('这个网页上没找到文章'), tr('打开文章本身的网页再试：公众号文章、X 的长文章，或者正文在一块里的博客。'), { tone: 'warn', ico: 'alert', ms: 5000 });
     mdBusy = true;
     const el = card();
@@ -2649,7 +2705,8 @@ svg { display: block; flex: none; }
     el._busy = true;
     dockIn(el);
     try {
-      const { md, images } = A.toMarkdown(a.root, { skip: a.skipTitle });
+      const { md, images } = post ? await postBody(A, post, p.key, p.url) : A.toMarkdown(a.root, { skip: a.skipTitle });
+      if (stop) return;
       // X 长文章标题上面那张大图是文章的一部分，放在最前面；公众号的封面只在分享卡片上，正文里没有，不加
       let body = md;
       if (a.kind === 'x' && a.cover) { images.push({ url: a.cover, alt: '' }); body = `![](\u0000IMG${images.length - 1}\u0000)\n\n` + md; }
@@ -2695,7 +2752,7 @@ svg { display: block; flex: none; }
       autoClose(el, 8000);
     } catch (e) {
       dockOut(el);
-      problem(e, saveArticle);
+      problem(e, () => saveArticle(post));
     } finally {
       mdBusy = false;
     }
