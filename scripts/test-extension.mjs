@@ -264,6 +264,39 @@ test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文
   assert.equal(article.safeName('We’ve improved sound generation.'), 'We’ve improved sound generation');
 });
 
+test('X：带社群笔记的帖子整条包在一个 role="link" 里，不当成引用', () => {
+  // 只认这几种选择器的小元素树
+  const el = (kind, ...kids) => {
+    const n = { kind, tagName: kind === 'article' ? 'ARTICLE' : 'DIV', kids, parentElement: null };
+    for (const k of kids) k.parentElement = n;
+    const is = (e, sel) => sel.split(', ').some(s => ({ article: 'article', '[role="link"]': 'link', '[data-testid="User-Name"]': 'name', '[data-testid="tweetText"]': 'text', 'a[href*="/status/"]': 'a' })[s] === e.kind);
+    const all = e => e.kids.flatMap(k => [k, ...all(k)]);
+    return Object.assign(n, {
+      querySelectorAll: sel => all(n).filter(e => is(e, sel)),
+      querySelector: sel => all(n).find(e => is(e, sel)) || null,
+      contains: e => e === n || all(n).includes(e),
+      closest: sel => { let e = n; while (e && !is(e, sel)) e = e.parentElement; return e; },
+    });
+  };
+  const a = href => Object.assign(el('a'), { getAttribute: () => href });
+  const own = () => a('/me/status/2137000000000000001'), loc = { pathname: '/home' };
+
+  // 新版网页：没有引用；有引用时只算引用自己外面那层
+  let art = el('article', el('link', own(), el('text')));
+  assert.equal(x.quoteBox(art), null);
+  let box = el('link', a('/q_b/status/2136000000000000001'), el('article', el('text')));
+  art = el('article', el('link', own(), el('text'), box));
+  assert.equal(x.quoteBox(art), box);
+  assert.equal(x.note(art, loc)?.key, '2137000000000000001', '编号是外面这条的');
+
+  // 旧版网页：引用是一块 role="link"，靠作者名认
+  art = el('article', el('link', el('name', own()), el('text')));
+  assert.equal(x.quoteOf(art), null);
+  box = el('link', el('name'), el('text'));
+  art = el('article', el('link', el('name', own()), el('text'), box));
+  assert.equal(x.quoteBox(art), box);
+});
+
 test('字幕语言代码：B 站 AI 字幕 ai-zh 的语言是 zh（原来取成 ai，显示成「ai（ZH）」）', () => {
   assert.equal(subs.langBase('ai-zh'), 'zh');
   assert.equal(subs.langBase('AI-en'), 'en');

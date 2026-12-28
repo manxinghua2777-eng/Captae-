@@ -1,7 +1,7 @@
 /* 网页文章存成 Markdown：微信公众号文章、X 的长文章、X 的普通帖子（readPost、postMarkdown），其他网页取 <article> / <main> 里正文最多的那块。
  * 在网页里直接读排好版的 DOM（要用 getComputedStyle 判断藏起来的、保留换行的元素），图片地址收集出来交给 content.js 去下载、打包。 */
 
-import { ARTICLE_BODY } from './sites/x.js';
+import { ARTICLE_BODY, quoteOf } from './sites/x.js';
 
 const abs = (u, base) => { try { return new URL(u, base).href; } catch { return ''; } };
 
@@ -87,9 +87,6 @@ function readGeneric(doc, loc) {
  * 从网页上读，不用接口：私密帖子接口读不到，超过 280 字的长帖接口只给前一段。
  * 正文是 [dir=auto].whitespace-pre-wrap（旧版 data-testid="tweetText"）；引用的帖子是里面嵌着的 <article>，它自己的正文、图片不能算到外面这条头上。 */
 
-/** 引用的帖子。新版网页是嵌着的 <article>；旧版是一块 role="link"，里面有作者名（外面这条的作者名不在 role="link" 里） */
-const quoteOf = a => [...a.querySelectorAll('article')].find(x => x.parentElement.closest('article') === a)
-  || [...a.querySelectorAll('[role="link"]')].find(x => x.querySelector('[data-testid="User-Name"]') && x.querySelector('[data-testid="tweetText"], img')) || null;
 const own = (a, sel) => { const q = quoteOf(a); return [...a.querySelectorAll(sel)].filter(e => !q || !q.contains(e)); };
 
 /** 这条帖子自己的正文元素；只有图片、视频的帖子没有 */

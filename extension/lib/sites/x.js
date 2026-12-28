@@ -10,13 +10,26 @@ export const ARTICLE_BODY = '.x-article-body, [data-testid="twitterArticleRichTe
 
 const POST = /^\/(\w{1,15})\/status\/(\d+)$/;
 
+/** 引用的帖子。新版网页是嵌着的 <article>；旧版是一块 role="link"，里面有作者名和正文或图片。
+ *  带社群笔记的帖子整条都包在一个 role="link" 里，那块里有外面这条自己的作者名，不是引用 */
+export function quoteOf(a) {
+  const q = [...a.querySelectorAll('article')].find(x => x.parentElement.closest('article') === a);
+  if (q) return q;
+  const NAME = '[data-testid="User-Name"]';
+  return [...a.querySelectorAll('[role="link"]')].find(x => x.querySelector(NAME) && !x.contains(a.querySelector(NAME)) && x.querySelector('[data-testid="tweetText"], img')) || null;
+}
+
+/** 引用的帖子占的整块：新版网页连外面那层 div[role=link] 一起算（盖满整块的链接在那一层里） */
+export function quoteBox(a) {
+  const q = quoteOf(a), w = q && q.parentElement.closest('[role="link"]');
+  return w && w !== a && a.contains(w) && !w.contains(a.querySelector('[data-testid="User-Name"]')) ? w : q;
+}
+
 /** 这条帖子自己的地址：属于这个 <article> 的第一个帖子链接（引用帖的链接、引用帖外面那层的链接都不算） */
 function postOf(a) {
+  const q = quoteBox(a);
   for (const l of a.querySelectorAll('a[href*="/status/"]')) {
-    if (l.closest('article') !== a) continue;
-    // 引用帖外面那层盖满整块的链接（div[role=link] 里面套着引用的 <article>）不算；别的 role=link（带社群笔记的帖子整条都包在一个 role=link 里）照常
-    const q = l.closest('[role="link"]');
-    if (q && q !== a && a.contains(q) && q.querySelector('article')) continue;
+    if (l.closest('article') !== a || q?.contains(l)) continue;
     const m = (l.getAttribute('href') || '').match(POST);
     if (m) return { user: m[1], id: m[2] };
   }

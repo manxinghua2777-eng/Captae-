@@ -2651,8 +2651,11 @@ svg { display: block; flex: none; }
     const at = url != null && ctxAt && ctxAt.isConnected ? ctxAt : null, want = postFromUrl(url);
     let a = byId(want);
     // 点的链接指向的帖子不在这一页上（正文里贴的别的帖子的链接）：不能拿外面这条顶替。点在引用的帖子里、或者它外面那层链接上例外，跟着外面这条一起存
-    // （引用的帖子：新版网页是嵌着的 <article>，旧版是一块 role="link"，里面有 User-Name）
-    const inQuote = () => !!at?.closest?.('article')?.parentElement?.closest('article') || !!at?.closest?.('[role="link"]')?.querySelector('article, [data-testid="User-Name"]');
+    const inQuote = () => {
+      let o = at?.closest?.('article');
+      while (o?.parentElement?.closest('article')) o = o.parentElement.closest('article');
+      return !!o && !!site?.quoteBox?.(o)?.contains(at);
+    };
     if (!a && (!want || inQuote())) a = at?.closest?.('article') || byId(postFromUrl(location.pathname));
     while (a && a.parentElement?.closest('article')) a = a.parentElement.closest('article');
     if (!a) return noteCard(tr('没找到帖子'), tr('在帖子上点右键，或者打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
