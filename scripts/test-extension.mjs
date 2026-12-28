@@ -256,10 +256,10 @@ test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文
   assert.deepEqual(article.quotedPost(art), { user: 'q_b', id: '2136000000000000001', url: 'https://x.com/q_b/status/2136000000000000001' });
   // X 在引用框里只放长帖的前 280 个字符，没有别的记号：按长度估，中文算两个，链接算 23 个
   const body = (s, lang = 'zh', links = []) => ({ textContent: s + links.join(''), lang, querySelectorAll: () => links.map(textContent => ({ textContent })) });
-  assert.equal(article.looksCut(body('字'.repeat(120))), true);
-  assert.equal(article.looksCut(body('字'.repeat(119))), false);
-  assert.equal(article.looksCut(body('a'.repeat(216), 'en')), false);
-  assert.equal(article.looksCut(body('a'.repeat(217), 'en', ['example.com/a/very/long/link…'])), true);
+  assert.equal(article.looksCut(body('字'.repeat(123))), true);
+  assert.equal(article.looksCut(body('字'.repeat(122))), false);
+  assert.equal(article.looksCut(body('a'.repeat(222), 'en')), false);
+  assert.equal(article.looksCut(body('a'.repeat(222), 'en', ['example.com/a/very/long/link…'])), true);
   assert.equal(article.looksCut(body('字'.repeat(100), '')), true, '译文门槛低一些');
   assert.equal(article.safeName('We’ve improved sound generation.'), 'We’ve improved sound generation');
 });

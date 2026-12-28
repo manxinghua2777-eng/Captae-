@@ -2643,14 +2643,17 @@ svg { display: block; flex: none; }
   let ctxAt = null;
   if (onX) document.addEventListener('contextmenu', e => { ctxAt = e.target; }, true);
   /** 右键菜单「存成 Markdown」。X 上：点在帖子的链接上是那条帖子，点在帖子里是那条（引用的帖子跟着外面这条一起存），
-   *  帖子页上点在别处是打开的那一条；带长文的帖子、单独的文章页存长文 */
+   *  帖子页上点在别处是打开的那一条；带长文的帖子、单独的文章页存长文。
+   *  工具栏面板里也有这一项，它不带 url（右键菜单没点在链接上时是 ''）：存的是打开的这一页，不看上次右键点在哪 */
   function saveFromMenu(url) {
     if (!onX || (/\/article\/\d+/.test(location.pathname) && !url)) return saveArticle();
-    const byId = id => (id ? [...document.querySelectorAll('article')].find(a => postId(a) === id) : null);
-    const at = ctxAt && ctxAt.isConnected ? ctxAt : null, want = postFromUrl(url);
+    const byId = id => (id ? [...document.querySelectorAll('article')].find(a => !a.parentElement?.closest('article') && postId(a) === id) : null);
+    const at = url != null && ctxAt && ctxAt.isConnected ? ctxAt : null, want = postFromUrl(url);
     let a = byId(want);
-    // 点的链接指向的帖子不在这一页上（正文里贴的别的帖子的链接）：不能拿外面这条顶替。引用的帖子外面那层链接例外，跟着外面这条一起存
-    if (!a && (!want || at?.closest?.('[role="link"]')?.querySelector('article'))) a = at?.closest?.('article') || byId(postFromUrl(location.pathname));
+    // 点的链接指向的帖子不在这一页上（正文里贴的别的帖子的链接）：不能拿外面这条顶替。点在引用的帖子里、或者它外面那层链接上例外，跟着外面这条一起存
+    // （引用的帖子：新版网页是嵌着的 <article>，旧版是一块 role="link"，里面有 User-Name）
+    const inQuote = () => !!at?.closest?.('article')?.parentElement?.closest('article') || !!at?.closest?.('[role="link"]')?.querySelector('article, [data-testid="User-Name"]');
+    if (!a && (!want || inQuote())) a = at?.closest?.('article') || byId(postFromUrl(location.pathname));
     while (a && a.parentElement?.closest('article')) a = a.parentElement.closest('article');
     if (!a) return noteCard(tr('没找到帖子'), tr('在帖子上点右键，或者打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
     return saveArticle(plainPost(a) ? a : null);

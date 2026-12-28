@@ -138,7 +138,7 @@ export function looksCut(el) {
   let s = el.textContent.trim(), n = 0;
   for (const a of el.querySelectorAll('a[href*="//t.co/"]')) { s = s.replace(a.textContent, ''); n += 23; }
   for (const c of s) n += /[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]/.test(c) ? 1 : 2;
-  return n >= (el.lang ? 240 : 200);
+  return n >= (el.lang ? 245 : 200);
 }
 
 /** 帖子的正文、图片、视频、链接卡片和引用的帖子 → {md, images}，和 toMarkdown 一样，图片的地址先写成占位。
