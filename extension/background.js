@@ -406,7 +406,7 @@ async function connState() {
     const h = await native('hello', { version: VERSION, browser: browserName(), caps: ['login'] }, 10000);
     r = { conn: h.app ? 'ok' : 'off', clipboardApp: !!h.clipboard, hostVersion: h.version || '', appVersion: h.appVersion || '' };
     syncLang(h.lang).catch(() => {});
-    followApp(h.appVersion || h.version || '').catch(() => {});
+    followApp(h.appVersion || '').catch(() => {});
   } catch (e) {
     if (e.code === 'HOST_MISSING') r = { conn: 'nohost' };
     else if (e.code === 'HOST_BROKEN') r = { conn: 'broken', reason: e.reason || connReason };
@@ -426,12 +426,20 @@ function newerVersion(a, b) {
 
 /* Captae 更新以后插件跟着换（docs/DESIGN.md 第 15 节）：插件是「加载已解压」装的，文件夹在 Captae 的安装包里，
  * Captae 换成新版以后文件夹里已经是新文件，但浏览器里跑的还是旧代码。Captae 比插件新时从文件夹重新加载一次；
- * 同一个版本只试一次：重新加载以后还是旧的（从别的文件夹装的），记下 stale，工具栏面板里说明怎么更新 */
+ * 同一个版本只试一次：重新加载以后还是旧的（从别的文件夹装的），记下 stale，工具栏面板里说明怎么更新。
+ * appVersion 是正在运行的 Captae 的版本，没开时为空，那时不跟：macOS、AppImage 上的文件夹是拷出来的一份，新版 Captae 打开时才更新它。
+ * 原来没开时拿宿主的版本顶上，换了新版、过一会儿才打开 Captae 的人，仅有的一次机会重新加载到的还是旧文件（2026-12-28 在 macOS 虚拟机里测到） */
 async function followApp(appVersion) {
   const { reloadedFor } = await chrome.storage.local.get('reloadedFor');
   // 已经换到这一版（或更新的）了：记号不要了。不然装回旧版的 Captae 再更新一次，碰上同一个版本号就不再重新加载
   if (reloadedFor && !newerVersion(reloadedFor, VERSION)) await chrome.storage.local.remove('reloadedFor');
-  if (!appVersion || !newerVersion(appVersion, VERSION)) {
+  if (!appVersion) {
+    // Captae 没开，不知道它是哪一版：提示照旧留着，除非插件已经换到提示里说的那一版
+    const { stale } = await chrome.storage.local.get('stale');
+    if (stale && !newerVersion(stale, VERSION)) await chrome.storage.local.remove('stale');
+    return;
+  }
+  if (!newerVersion(appVersion, VERSION)) {
     await chrome.storage.local.remove('stale');
     return;
   }
