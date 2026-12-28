@@ -202,7 +202,8 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
         ? err
         : state === "wait"
           ? inCopy
-            ? t("打开「开发者模式」，点「加载已解压的扩展程序」，选「影片 › Captae」里的 Captae Extension")
+            ? // 访达这时已经打开、选中了这个文件夹（extension_install_help）；选文件夹窗口的侧边栏默认没有「影片」，拖进去省得找。从窗口里选的步骤在「浏览器插件」页
+              t("打开「开发者模式」，把访达里的 Captae Extension 拖进那个页面")
             : t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选 extension 文件夹")
           : t("会打开{name}的扩展程序页面，照着装好就行", { name });
   return (
