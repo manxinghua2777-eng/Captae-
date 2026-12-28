@@ -2121,7 +2121,7 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
 
 ### 15.4 浏览器插件和宿主跟着换
 
-插件是「加载已解压」装的，文件夹在安装包里。Captae 换成新版以后，文件夹里已经是新文件，但浏览器里跑的还是旧代码；浏览器先前拉起的宿主进程也还是旧程序。
+插件是「加载已解压」装的，文件夹在安装包里（macOS、AppImage 是拷出来的一份，见下面）。Captae 换成新版以后，文件夹里已经是新文件，但浏览器里跑的还是旧代码；浏览器先前拉起的宿主进程也还是旧程序。
 - 宿主：桌面端的 `/v1/hello` 回复带上自己的版本，宿主的 `hello` 回复里给插件 `appVersion`。宿主发现桌面端比自己新时，回完手头的消息就退出（`native_host.rs` 的 `stale`），
   插件下次连接时浏览器起的是新程序。只在桌面端比宿主新时退出，不会来回重启。
 - 插件（`background.js` 的 `followApp`）：Captae 比插件新、插件又是「加载已解压」装的（`management.getSelf().installType === "development"`）时，`chrome.runtime.reload()` 从文件夹重新读一次；
@@ -2129,6 +2129,10 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
   桌面端「浏览器插件」页也这么说。网页里的旧部件在插件重新加载后自己拆掉（`content.js` 的 teardown，原来就有）。
 - Linux 的 AppImage：给用户「加载已解压」的插件文件夹原来在 AppImage 的临时挂载点里（`/tmp/.mount_xxx/…`），Captae 一退出就没了。
   改成和宿主一样拷一份到数据目录的 `extension/`（`ext_cmds::stable_extension_dir`），内容变了才重拷，插件从这里重新加载自己。
+- macOS：给用户的原来是 `Captae.app/Contents/Resources/extension`，浏览器选文件夹的窗口把 .app 当成一个文件，灰的、点不进去（2026-12-28 用户群里报的）。
+  改成打开「浏览器插件」页或者点「安装插件」时拷一份到「影片 › Captae」的 `Captae Extension/`。不放数据目录：它在「资源库」里，选文件夹时默认看不见。
+  没拷过的不在启动时建。以前从 .app 里装上的照样能用，也照样跟着换。
+- 拷出来的这份在启动时先更新、再开本机控制接口：插件从接口听说 Captae 更新了就重新加载，同一版只试一次，晚了会读到旧文件。
 
 ### 15.5 yt-dlp 跟着换
 
@@ -2151,7 +2155,7 @@ Captae 更新带来了更新的 yt-dlp、而 yt-dlp 的自动更新关着（或�
 
 ### 15.7 测试
 
-- 单元测试：`app_update.rs`（文件名、版本比较、装不了的判断、记录的读写）、`ext_cmds.rs`（AppImage 插件文件夹拷贝，只在 Linux 跑）、
+- 单元测试：`app_update.rs`（文件名、版本比较、装不了的判断、记录的读写）、`ext_cmds.rs`（插件文件夹拷贝；拷到「影片」那条只在 macOS 跑）、
   `tools.rs`（自带的和自动更新装的 yt-dlp 哪个新）、`native_host.rs`（hello 带上 Captae 的版本）。
 - 实测用的程序：测试标识、`LSUIElement`、窗口一开始就藏着，更新地址在编译配置里换成本机的 http 测试服务（`dangerousInsecureTransportProtocol` 只在测试编译里开），
   维护者本机的脚本在 `work/updater/`。不在别人正用着的电脑上起会显示窗口的测试版（第 11 节）的规矩一样适用。

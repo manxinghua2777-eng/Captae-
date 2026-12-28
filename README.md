@@ -218,7 +218,7 @@ Windows 上支持 Chrome、Chromium、Edge 各渠道、Brave、Vivaldi、Opera�
 
 1. 打开 Captae，到侧栏的「浏览器插件」页（或者上手引导第 2 页），选你用的浏览器，点「安装插件」：它会打开这个浏览器的扩展程序页，并在访达（Windows 是文件资源管理器，Linux 是文件管理器）里显示插件文件夹。
 2. 在扩展程序页右上角打开「开发者模式」。
-3. 点「加载已解压的扩展程序」，选中插件文件夹（macOS 是 `Captae.app/Contents/Resources/extension`，Windows 是安装目录里的 `extension`，Linux 的 deb 是 `/usr/lib/Captae/extension`、AppImage 是 `~/.local/share/captae/extension`；「浏览器插件」页上能复制位置）。
+3. 点「加载已解压的扩展程序」，选中插件文件夹（macOS 是「影片 › Captae」里的 `Captae Extension`，Windows 是安装目录里的 `extension`，Linux 的 deb 是 `/usr/lib/Captae/extension`、AppImage 是 `~/.local/share/captae/extension`；「浏览器插件」页上能复制位置）。macOS 上也可以把这个文件夹从访达直接拖进扩展程序页。
 4. 回到 Captae，看到「已连上」就好了。Captae 每次启动会给装了的浏览器登记插件要用的连接程序，不用手动设置。
 
 ## 登录要登录的网站

@@ -34,6 +34,7 @@ import { joinList, N_, t, tAny, type Key } from "@/i18n";
 import { copyText, errText, platform } from "@/lib/bridge";
 import { etaText } from "@/lib/format";
 import { notify } from "@/lib/notify";
+import { isMac } from "@/lib/os";
 import { setSettings, useApp } from "@/lib/store";
 import type { DepStatus } from "@/lib/types";
 import { installWhisper, modelInfo, useWhisper } from "@/lib/whisper";
@@ -197,7 +198,9 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
       : state === "err"
         ? err
         : state === "wait"
-          ? t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选 extension 文件夹")
+          ? isMac
+            ? t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选「影片 › Captae」里的 Captae Extension 文件夹")
+            : t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选 extension 文件夹")
           : t("会打开{name}的扩展程序页面，照着装好就行", { name });
   return (
     <Layout
