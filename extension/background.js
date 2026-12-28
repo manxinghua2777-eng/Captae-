@@ -1069,7 +1069,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       case 'lang': await langReady; return lang();
       // 网页里复制了东西：是视频链接就让宿主记下来（不弹任何东西；1 分钟内打开 Captae 时它来问，见 content.js 末尾）
       // X 帖子做成图片：帖子数据和卡片里的图片（lib/xcard.js）
-      case 'x-post': return xPost(m.id, m.text);
+      case 'x-post': return xPost(m.id);
       // 文章存成 Markdown 时下载配图：后台取不受网页跨域的限制
       case 'fetch-data': if (!pageMayFetch(m.url, sender)) throw new Error('bad url'); return fetchData(m.url, sender);
       // 存网页：读不了 cssRules 的跨域样式表取原文（lib/snapshot.js）
@@ -1240,14 +1240,13 @@ async function fetchData(url, sender) {
 /** 网址 → 文字（存网页取跨域样式表用）。不带 cookie、不带来源，和 fetchData 一样 */
 const fetchText = async (url, sender) => (await readBytes(await fetchFor(url, sender), 20e6)).text();
 /** 一条帖子：X 给网页嵌入帖子用的公开接口（不用登录），图片一起取成 data URL。
- *  textOnly：只要文字和是不是长帖，不取图片。读不到（删了、私密账号、被限制）时 code 是 X_UNAVAILABLE */
-async function xPost(id, textOnly = false) {
+ *  读不到（删了、私密账号、被限制）时 code 是 X_UNAVAILABLE */
+async function xPost(id) {
   if (!/^\d{5,25}$/.test(String(id || ''))) throw new Error('bad id');
   const r = await fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=en&token=${synToken(id)}`, { credentials: 'omit' }).catch(() => null);
   if (!r) throw Object.assign(new Error(tr('连不上 X')), { code: 'X_OFFLINE' });
   const p = normalize(r.ok ? await r.json().catch(() => null) : null);
   if (!p) throw Object.assign(new Error(tr('读不到这条帖子')), { code: 'X_UNAVAILABLE' });
-  if (textOnly) return { post: p, imgs: {} };
   const urls = imageUrls(p);
   const imgs = {};
   // 超过 4 张时格子小，配图取 medium（最长边 1200）就够画；20 张都取 large（2048）时这一条消息可能有几十 MB，插件消息有上限

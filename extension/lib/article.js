@@ -132,13 +132,18 @@ export function quotedPost(a) {
   return m ? { user: m[1], id: m[2], url: `https://x.com/${m[1]}/status/${m[2]}` } : null;
 }
 
-/** 网页上引用的帖子的正文有多长 */
-export const quoteLength = a => { const q = quoteOf(a); return q ? txt(postText(q)).length : 0; };
+/** 引用的帖子的正文像是只有前一段：X 在引用框里只放长帖的前 280 个字符（按它的算法，中文、emoji 算两个，链接算 23 个），断在词或链接前面，
+ *  没有「显示更多」，网页上也没有别的记号，只能按长度估。2026-12-28 在真的 X 上量，断开的多在 246～279。译文（X 不写 lang）比原文短，门槛低一些 */
+export function looksCut(el) {
+  let s = el.textContent.trim(), n = 0;
+  for (const a of el.querySelectorAll('a[href*="//t.co/"]')) { s = s.replace(a.textContent, ''); n += 23; }
+  for (const c of s) n += /[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]/.test(c) ? 1 : 2;
+  return n >= (el.lang ? 240 : 200);
+}
 
 /** 帖子的正文、图片、视频、链接卡片和引用的帖子 → {md, images}，和 toMarkdown 一样，图片的地址先写成占位。
- *  photos：帖子元素 → 图片地址（x.js 的 images）；orig：网页上显示的是译文时，读到的原文（toMarkdown 的结果），label 是 X 写的「翻译自 英语」；
- *  quoteCut：引用的帖子在网页上只有前一段，末尾加「…」链接到那条帖子 */
-export function postMarkdown(a, { url, photos, orig = null, label = '', quoteCut = false }) {
+ *  photos：帖子元素 → 图片地址（x.js 的 images）；orig：网页上显示的是译文时，读到的原文（toMarkdown 的结果），label 是 X 写的「翻译自 英语」 */
+export function postMarkdown(a, { url, photos, orig = null, label = '' }) {
   const images = [];
   const img = (u, alt = '') => { images.push({ url: u, alt: '' }); return `![${alt}](\u0000IMG${images.length - 1}\u0000)`; };
   const mid = u => (String(u).match(/\/media\/([\w-]+)/) || [])[1] || u;
@@ -149,9 +154,9 @@ export function postMarkdown(a, { url, photos, orig = null, label = '', quoteCut
     if (!inQuote) return photos(art);
     return art === q ? inQuote.map(bigImage) : photos(art).filter(u => !inQuote.some(x => mid(x) === mid(u)));
   };
-  const one = (art, link, cut) => {
+  const one = (art, link) => {
     const el = postText(art);
-    const parts = el ? [toMarkdown(el).md + (cut ? ` […](${link})` : '')] : [];
+    const parts = el ? [toMarkdown(el).md + (art === q && looksCut(el) ? ` […](${link})` : '')] : [];
     // 有的视频封面也是 /media/ 的图，播放器里另有一张同样的 <img>：下面按视频写，不再算配图
     const videos = own(art, 'video'), posters = videos.map(v => mid(v.poster || ''));
     for (const u of pics(art)) if (!posters.includes(mid(u))) parts.push(img(u));
@@ -168,7 +173,7 @@ export function postMarkdown(a, { url, photos, orig = null, label = '', quoteCut
     const p = quotedPost(a), link = p ? p.url : '';
     const who = p ? p.user : (txt(q.querySelector('[data-testid="User-Name"]')).match(/@(\w{1,15})/) || [])[1];
     const at = who ? '@' + who.replace(/_/g, '\\_') : '';
-    const body = [p ? `[${at}](${link})` : at, ...one(q, link || url, quoteCut && !!p)].filter(Boolean).join('\n\n');
+    const body = [p ? `[${at}](${link})` : at, ...one(q, link || url)].filter(Boolean).join('\n\n');
     parts.push(body.split('\n').map(l => l.trim() ? '> ' + l : '>').join('\n'));
   }
   return { md: parts.filter(Boolean).join('\n\n'), images };

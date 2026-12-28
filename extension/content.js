@@ -2682,10 +2682,7 @@ svg { display: block; flex: none; }
     const photos = a => (site?.images ? site.images(a).list.map(x => x.shown) : []);
     const bar = A.postText(find()) && transBar(find());
     const label = bar ? bar.label : '';
-    // 引用的长帖 X 只在网页上放前一段（约 280 个字符），也没有「显示更多」：看着够长时问一下接口是不是长帖，是就在末尾标出来。问不到就不标
-    const q = A.quotedPost(find());
-    const quoteCut = !!q && A.quoteLength(find()) >= 100 && await send({ t: 'x-post', id: q.id, text: true }).then(r => r.post.truncated, () => false);
-    const read = orig => A.postMarkdown(find(), { url, photos, orig, label, quoteCut });
+    const read = orig => A.postMarkdown(find(), { url, photos, orig, label });
     // 先读译文；原文读不到时至少有译文
     const shown = read(null);
     if (!label) return shown;
