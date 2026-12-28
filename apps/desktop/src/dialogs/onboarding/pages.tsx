@@ -40,7 +40,7 @@ import type { DepStatus } from "@/lib/types";
 import { installWhisper, modelInfo, useWhisper } from "@/lib/whisper";
 import { Icon, IconSwap, ProgressBar, Swap, type HugeIcon } from "@/parts";
 import { useConfigWriter } from "@/pages/agent/ConfigWrite";
-import { inMovies, seenBrowser } from "@/pages/extension/model";
+import { seenBrowser } from "@/pages/extension/model";
 import { ART, type Art } from "./scenes";
 import { installExtension, useOb } from "./state";
 
@@ -189,8 +189,8 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
   const wait = useOb((s) => s.extWait);
   const err = useOb((s) => s.extErr);
   const path = useOb((s) => s.extPath);
-  // macOS 上插件拷到了「影片 › Captae」没有；位置还没回来时先按拷好了说，免得这行字换一下
-  const inCopy = path === null ? isMac : inMovies(path);
+  // macOS 上叫人拖哪个文件夹：拷到「影片 › Captae」的叫 Captae Extension，没拷成时是 .app 里的 extension（从访达拖也装得上）；位置还没回来时先按拷好了说
+  const folder = path?.split("/").pop() || "Captae Extension";
   const known = BROWSERS.find((b) => b.value === browser);
   const name = known?.label ?? "Chrome";
   const state = ext?.connected ? "on" : err ? "err" : wait ? "wait" : "off";
@@ -201,9 +201,9 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
       : state === "err"
         ? err
         : state === "wait"
-          ? inCopy
+          ? isMac
             ? // 访达这时已经打开、选中了这个文件夹（extension_install_help）；选文件夹窗口的侧边栏默认没有「影片」，拖进去省得找。从窗口里选的步骤在「浏览器插件」页
-              t("打开「开发者模式」，把访达里的 Captae Extension 拖进那个页面")
+              t("打开「开发者模式」，把访达里的 {folder} 拖进那个页面", { folder })
             : t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选 extension 文件夹")
           : t("会打开{name}的扩展程序页面，照着装好就行", { name });
   return (

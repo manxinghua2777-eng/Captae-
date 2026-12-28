@@ -29,6 +29,7 @@
   "只需要打开一次": "Das ist nur einmal nötig",
   "点「加载已解压的扩展程序」，选中这个文件夹": "Klicke auf „Entpackte Erweiterung laden“ und wähle diesen Ordner",
   "插件就在 Captae 里，不用另外下载": "Die Erweiterung ist in Captae enthalten, kein separater Download nötig",
+  "选文件夹的窗口点不进 Captae，把它从访达直接拖进扩展程序页": "Im Auswahlfenster lässt sich Captae nicht öffnen. Zieh den Ordner aus dem Finder direkt auf die Erweiterungsseite",
   "在「影片 › Captae」里。侧边栏没有「影片」的话，把它从访达直接拖进扩展程序页": "Er liegt in „Filme › Captae“. Fehlt „Filme“ in der Seitenleiste, zieh ihn aus dem Finder direkt auf die Erweiterungsseite",
   "找不到插件文件夹，重新安装 Captae 试试": "Ordner der Erweiterung nicht gefunden. Versuche, Captae neu zu installieren",
   "复制位置": "Pfad kopieren",
