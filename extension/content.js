@@ -1364,6 +1364,8 @@
   async function openMenu(o, byKey) {
     endIntro();
     closeMenu(false, true);
+    // Instagram 多张的帖子里图片、视频混着放，翻一张网页不一定有增删节点：打开菜单前重新看一次现在是哪一种
+    if (o.native && siteMod === 'instagram') { scanNative(); if (!o.host.isConnected) return; }
     const el = h('div', { class: 'cx cx-menu cx-glass', attrs: { role: 'menu', 'aria-label': tr('选择清晰度'), tabindex: '-1' }, data: { state: 'open', instant: byKey } });
     el.addEventListener('pointerdown', stopEv);
     const mm = { el, o, v: o.v, open: true, m: null, opts: [], probe: null, cover: null };
@@ -1375,9 +1377,16 @@
     place();
     if (o.image) {
       const own = site && site.note ? site.note(o.noteBox, location) : null;
-      const im = own && site.images ? site.images(o.noteBox) : null;
+      let im = own && site.images ? site.images(o.noteBox) : null;
+      // Instagram 要问一次接口才知道整条帖子的图：等的时候菜单里先说在读
+      if (im && typeof im.then === 'function') {
+        el.replaceChildren(h('div', { class: 'h' }, h('span', { class: 't', text: tr('这条帖子') })), h('div', { class: 'cx-wait' }, spinner(), tr('正在读取帖子…')));
+        place();
+        im = await im.catch(() => null);
+        if (menu !== mm) return;
+      }
       const meta = (site.imageMeta && site.imageMeta(o.noteBox)) || {};
-      mm.m = { kind: 'images', own, url: own ? own.url : '', list: im ? im.list : [], active: im ? im.active : undefined, name: meta.title || (own ? own.key : document.title), author: meta.author || '' };
+      mm.m = { kind: 'images', own, url: own ? own.url : '', list: im ? im.list : [], active: im ? im.active : undefined, partial: !!(im && im.partial), name: (im && im.title) || meta.title || (own ? own.key : document.title), author: (im && im.author) || meta.author || '' };
       if (DEBUG) o.host.dataset.captaeImages = `${own ? own.key : ''}|${mm.m.list.length}|${mm.m.active}`;
       renderImages(mm, true);
       return;
@@ -1526,13 +1535,14 @@
     else if (n === 1) opts = [{ imgs: [0], label: tr('原图'), sub: m.list[0].live ? tr('连实况图的视频一起') : '', rec: true }];
     else if (m.active != null) opts = [
       { imgs: m.list.map((_, i) => i), label: tr('全部{n}张原图', { n }), sub: tr('打成一个 .zip'), rec: true },
-      { imgs: [m.active], label: tr('只下这一张'), sub: tr('第{k}张，正在看的这张', { k: m.active + 1 }) },
+      { imgs: [m.active], label: tr('只下这一张'), sub: tr('第{k}张，正在看的这张', { k: posOf(m, m.active) }) },
     ];
     // 网页上看不出正在看哪一张（X 的信息流）：每一张列一行
     else opts = [
       { imgs: m.list.map((_, i) => i), label: tr('全部{n}张原图', { n }), sub: tr('打成一个 .zip'), rec: true },
-      ...m.list.map((_, i) => ({ imgs: [i], label: tr('第{k}张§图片帖菜单里单独下其中一张', { k: i + 1 }), sep: i === 0 })),
+      ...m.list.map((_, i) => ({ imgs: [i], label: tr('第{k}张§图片帖菜单里单独下其中一张', { k: posOf(m, i) }), sep: i === 0 })),
     ];
+    if (n && m.partial) kids.push(h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text: tr('没读到这条帖子的原图，这里是网页上已经显示出来的图，尺寸可能小一些，也可能不全。登录 Instagram 以后再试。') })));
     mm.opts = opts;
     opts.forEach((o, k) => {
       if (o.sep) kids.push(h('div', { class: 'cx-sep', attrs: { role: 'separator' } }));
@@ -1547,6 +1557,8 @@
       else el.focus({ preventScroll: true });
     }
   }
+  /** 列表里的第 i 张是帖子里的第几张（从 1 开始）：Instagram 的帖子图片、视频混着放，列表里只有图片，站点模块给 pos */
+  const posOf = (m, i) => (m.list[i].pos ?? i) + 1;
   /** 按文件头认格式（服务器给的类型常常是 application/octet-stream）：jpg / png / gif / webp / heic / avif / mp4 / mov，认不出是 '' */
   function fileExt(b) {
     if (!b || b.length < 12) return '';
@@ -1566,7 +1578,7 @@
   }
   /** 下载图文笔记的图（idx：第几张，从 0 开始）。一张直接存，几张打成 zip（01.png、02.jpg…，实况图的视频是 01.mp4） */
   async function saveImages(m, idx) {
-    const pick = idx.map(i => ({ ...m.list[i], n: i + 1 }));
+    const pick = idx.map(i => ({ ...m.list[i], n: posOf(m, i) }));
     if (!pick.length) return;
     const el = card();
     let stop = false;
@@ -1610,7 +1622,7 @@
       if (stop) return;
       if (!files.length) {
         dockOut(el);
-        return noteCard(tr('图片没取到'), tr('小红书的图片服务器没有回应，过一会儿再试。'), { tone: 'warn', ico: 'alert', ms: 5200 });
+        return noteCard(tr('图片没取到'), siteMod === 'xhs' ? tr('小红书的图片服务器没有回应，过一会儿再试。') : tr('网站的图片服务器没有回应，过一会儿再试。'), { tone: 'warn', ico: 'alert', ms: 5200 });
       }
       const A = await lib('article');
       // 从几张里只下一张：名字后面带上是第几张

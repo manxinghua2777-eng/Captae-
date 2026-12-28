@@ -335,6 +335,8 @@
   "正在下载图片": "Downloading images",
   "图片没取到": "Couldn't get the images",
   "小红书的图片服务器没有回应，过一会儿再试。": "RedNote's image server didn't respond. Try again in a moment.",
+  "没读到这条帖子的原图，这里是网页上已经显示出来的图，尺寸可能小一些，也可能不全。登录 Instagram 以后再试。": "Couldn't read this post's original images, so these are the ones already shown on the page. They may be smaller, and some may be missing. Sign in to Instagram and try again.",
+  "网站的图片服务器没有回应，过一会儿再试。": "The site's image server didn't respond. Try again in a moment.",
   "图片下载好了": "Images downloaded",
   "「{file}」在浏览器的下载文件夹里。": "“{file}” is in your browser's downloads folder.",
   "有{n}张没取到，其余的已经存好。": {

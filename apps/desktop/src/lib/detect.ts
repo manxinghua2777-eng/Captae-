@@ -77,7 +77,9 @@ export function detect(input: string): Detected | null {
   if (s) return { url, host: h, kind: "page", label: t("{site} 视频", { site: tAny(s[1]) }), note: t("会自动选最清晰的版本"), site: s[2] };
   if (p.endsWith(".m3u8")) return { url, host: h, kind: "hls", label: t("在线视频（M3U8）"), note: t("读到以后可以选清晰度，下完存成 MP4") };
   const m = p.match(/\.(mp4|mov|webm|mkv|mp3|m4a|flac|wav|png|jpe?g|webp|avif|gif)$/);
-  if (m) return { url, host: h, kind: "file", label: t("{fmt} 文件", { fmt: m[1].toUpperCase() }), note: t("直接下载，暂停后可以继续") };
+  // X 的图片：格式写在参数里，路径没有扩展名（和后端 detect.rs 的 x_image_ext 一样）
+  const xi = h === "pbs.twimg.com" && /^\/media\/[\w-]+$/.test(p) ? (u.searchParams.get("format") ?? "").match(/^(jpe?g|png|webp)$/i) : null;
+  if (m ?? xi) return { url, host: h, kind: "file", label: t("{fmt} 文件", { fmt: (m ?? xi)![1].toUpperCase() }), note: t("直接下载，暂停后可以继续") };
   return { url, host: h, kind: "page", label: t("网页"), note: t("会找出网页里的视频") };
 }
 

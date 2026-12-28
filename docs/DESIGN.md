@@ -110,6 +110,8 @@ Opera 另外写 Chrome 的目录，Chrome for Testing 另外写 Chromium 的目�
   视频号之后先拆跳转包装、理顺链接（`detect::unwrap_remote` / `canonical`），再问后面几个。交回 yt-dlp 以后读失败的，认这个链接的模块可以换个说法
   （`Site::retell`：小红书图文 yt-dlp 只会说「图片帖」，翻成「要登录」）。交给 yt-dlp 读的站点还能在它前后管三样：这个链接要不要当列表读、
   读到的单个视频属于哪个列表、给列表里各条起名字（B 站分 P 用，`keeps_playlist` / `playlist_of` / `name_entries`）。
+  X 的图片地址（`pbs.twimg.com/media/<编号>?format=jpg&name=small`）路径里没有扩展名，`detect` 按 `format` 认成图片直接下（原来当成网页交给 yt-dlp，存成只有一帧的 mp4）；
+  jpg、png 理顺时换成原图 `name=orig`，webp 没有这一档（404），留着原来的大小。
 - **加一个站点**：在 `sites/` 下加一个模块实现 `Site`，登记到 `registry()` 里 yt-dlp 的前面。站点解析编在 Captae 里，版本跟着 Captae（`sites::VERSION`），不单独更新。
   原来的路径 `captae_core::douyin`、`xiaohongshu`、`channels` 还在（从 `sites` 转出）。
 - **设置里的 Captae Engine 卡**（`updater::parts(tools, 数据目录, 自动更新开没开)`）：五个组成部分（站点解析、yt-dlp、FFmpeg、aria2、deno）各自的版本、
@@ -1209,6 +1211,11 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
   图片在 `/photo/<n>` 的链接里，没登录时帖子页上不在链接里，按网页上的顺序取这条帖子自己的图（引用帖里的不算）。图片帖的菜单、下载各网站共用（站点模块给 `images`、`note`、`imageMeta`）。
   外部贡献 PR #10（作者 iF2007，2026-12-17 搬进 1.0）：原来一个 `/photo/` 链接都没有时直接回空、上面那段走不到；帖子页的主帖没有自己的帖子链接时
   `note`、`imageMeta` 不像 `owner` 那样用网址兜底（现在三个共用 `postAt`）；图片载完也扫一次（只在 X、小红书）；插件重新加载后旧脚本放进操作栏的按钮跟着拿掉（旧脚本每次扫网页之前先看 `chrome.runtime.id` 还在不在，不在就收起；原来要等它下一次和后台说话失败才收，不点它就一直留着，2026-12-18 Devin 实测）。
+  Instagram 图片帖（2026-12-28 加）：和视频帖同一个位置，菜单和小红书一样是「全部 N 张原图」「只下这一张」。信息流里是 `article`；帖子页和个人主页的弹窗没有 `article`，
+  从分享那一排往上找第一层装着大图的容器，只认 Instagram 图片服务器（`cdninstagram.com`、`fbcdn.net`）上 240 像素以上、不在链接里的图（评论里的动图在 `cdn.fbsbx.com`，有 307 像素宽，按大小分不开）。
+  多图帖的轮播是 `ul`，网页只挂正在看的和相邻的一两张，每张按自己的 `translateX` 算序号，第一个 `li` 是撑总宽度用的。其余几张打开菜单时向 Instagram 自己的接口要
+  （`/api/v1/media/<编号>/info/`，编号由帖子短编号换算，同源、带浏览器里的登录，只读），取每张最大的一档；接口回的文件名和网页上显示的对得上才用。
+  没登录、超时（8 秒）或对不上时只给网页上已经有的几张，菜单里写明尺寸可能小一些、也可能不全。图片和视频混着的帖子：正看着视频时按钮管视频，正看着图片时菜单只列图片，文件名里的序号是它在帖子里的第几张。
 - 小红书图文笔记（2026-11-28 加）：同一个位置的按钮，菜单是「全部 N 张原图」「只下这一张」（只有一张时是「原图」）。图片从弹窗轮播里读
   （`data-swiper-slide-index`，首尾复制出来的 `swiper-slide-duplicate` 不算），原图是 `sns-img-qc.xhscdn.com/<fileId>`（fileId 从显示的地址里取，`rednotecdn.com` 上的也一样），
   按文件头认格式（服务器常回 `application/octet-stream`）；原图是 HEIC 时换成加 `?imageView2/2/format/jpg/q/95` 的同尺寸 JPEG，都取不到用显示的那一档 webp。
