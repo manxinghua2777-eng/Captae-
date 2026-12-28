@@ -199,7 +199,7 @@ function BrowserBody({ id, title }: { id: string; title: string }) {
         ? err
         : state === "wait"
           ? isMac
-            ? t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选「影片 › Captae」里的 Captae Extension 文件夹")
+            ? t("打开「开发者模式」，点「加载已解压的扩展程序」，选「影片 › Captae」里的 Captae Extension")
             : t("在打开的页面里打开「开发者模式」，点「加载已解压的扩展程序」，选 extension 文件夹")
           : t("会打开{name}的扩展程序页面，照着装好就行", { name });
   return (
