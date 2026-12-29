@@ -265,8 +265,8 @@ impl Job<'_> {
  * 画质按 libx264 的 crf 换算。实测（20 秒 1080p 真实视频，Apple Silicon，SSIM 对原片）：libx264 crf 20 7.2MB 0.994、2.7 秒；
  * VideoToolbox -q:v 65 9.4MB 0.987、1.1 秒，-q:v 70 12.9MB 0.991，-q:v 75 15.9MB 0.993（≈ libx264 crf 23 的画质、2.85 倍大）。
  * VideoToolbox 同样大小时画质比 libx264 差一截，所以取 65：快一倍多、文件大三成、画质看不出差（设置里写「文件稍大」）。
- * `-q:v` 只有 Apple 芯片上的 VideoToolbox 支持（Intel Mac 上报 qscale not available，附带的 ffmpeg 也只有 arm64 版；
- * 用户自己指定了 x86_64 的 ffmpeg 时试编码就过不了，照用 libx264）。
+ * `-q:v` 只有 Apple 芯片上的 VideoToolbox 支持（Intel Mac 上报 qscale not available，
+ * 试编码过不了，照用 libx264）。
  * 用到的地方：素材库的转换、嵌字幕、精确剪、拼接、剪出这一句，还有下载完转成 MP4（比如 YouTube 的 VP9）、只下一段的截取、预设里的转换；
  * 不在素材库任务里的（下载、预设）换回普通编码时只记日志。
  * nvenc、qsv、amf、vaapi 这台 Mac 上试不了，按各自常用的恒定画质参数写，第一次用之前 1 帧试编码（`video_encoder`），编不了的照样退回 libx264。

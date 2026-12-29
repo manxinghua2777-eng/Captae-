@@ -216,7 +216,7 @@ yt-dlp、aria2、ffmpeg、HTTP 状态码、io、网络库的报错都先归类�
   自检（`--version` 对得上，再读一个固定的公开视频）→ 通过了才切换，保留上一个版本。新版在使用中出「组件 / 未知」错误时当场体检，确认是新版的问题就退回并记下坏版本（每日检查不再装它）。
   任何一步失败都只记进 `engines/yt-dlp/state.json`，继续用原来的版本。设置 › 关于里能看版本、上次检查时间，能手动「检查更新」。命令行 `captae update` / `captae engine` 也行。
 - **根证书**：附带的 ffmpeg（静态构建，OpenSSL）找不到系统根证书，启动 ffmpeg、ffprobe、yt-dlp、aria2c 时设 `SSL_CERT_FILE=/etc/ssl/cert.pem`（macOS 自带的根证书包），照样校验证书。
-- **aria2c 从源码编**（没有官方 arm64 构建）：`fetch-sidecars.sh` 和 Linux 版一样用官方源码包编 aria2 1.37.0，OpenSSL 3.5（`no-module`，legacy 提供者编进 libcrypto）、
+- **aria2c 从源码编**（没有官方 macOS 构建）：`fetch-sidecars.sh` 和 Linux 版一样用官方源码包编 aria2 1.37.0，OpenSSL 3.5（`no-module`，legacy 提供者编进 libcrypto）、
   c-ares、zlib、Expat、SQLite 都编成静态库链进去，只动态依赖系统自带的库（libSystem、libc++、Security 框架）。按 `MACOS_MIN`（1.0 起是 12.3，见下；0.5.0 及以前是 12.0，官方 ffmpeg、deno 构建要求的系统）编，
   加 `-Werror=unguarded-availability`：用到比它新的系统函数时直接编译失败（c-ares 的 configure 因此不用 macOS 27 才有的 `pipe2`）。
   OpenSSL 的配置目录是 `/etc/ssl`，默认证书包就是 macOS 自带的 `/etc/ssl/cert.pem`，上一条的 `SSL_CERT_FILE` 也照样设。
@@ -651,7 +651,7 @@ AI 助手 `download` 的 `start` / `end` / `precise`（秒或「1:23」，错的
   设置「下载」一组的「用显卡加速转换」开着（默认开，`hwEncode`）时 `Job::run` 换成显卡的编码器：macOS `h264_videotoolbox`，Windows 依次试 `h264_nvenc`、`h264_qsv`、`h264_amf`，
   Linux `h264_nvenc`、`h264_vaapi`（`/dev/dri/renderD128` 起找设备，滤镜后面接 `format=nv12,hwupload`；碰上 `-filter_complex` 的拼接不换）。
   第一次用时跑 `ffmpeg -encoders`，列出来的再试编 3 帧（编译时带了 nvenc 不等于有那块显卡，15 秒没好算不能用），结果按 ffmpeg 的路径记住；同时开了几个转换时只试一次。
-  VideoToolbox 的 `-q:v` 只有 Apple 芯片支持（Intel Mac 报 qscale not available，附带的 ffmpeg 也只有 arm64 版），自己指定 x86_64 的 ffmpeg 时试编码过不了，照用 libx264。
+  VideoToolbox 的 `-q:v` 只有 Apple 芯片支持（Intel Mac 报 qscale not available），Intel 版上试编码过不了，照用 libx264。
   画质按 libx264 的 crf 换算（crf 20 → VideoToolbox `-q:v 65`、nvenc `-cq 23`、qsv `-global_quality 23`、amf `-qp_i 21 -qp_p 23`、vaapi `-qp 23`）；另给了码率（剪辑的「码率」）时不加恒定画质。
   实测（20 秒 1080p 真实视频，Apple Silicon，SSIM 对原片）：libx264 crf 20 7.2MB / 0.994 / 2.7 秒；VideoToolbox q65 9.4MB / 0.987 / 1.1 秒，q70 12.9MB / 0.991，q75 15.9MB / 0.993
   （≈ libx264 crf 23 的画质、2.85 倍大）。VideoToolbox 同样大小时画质差一截，取 65：快一倍多、文件大三成、看不出差别。
@@ -848,7 +848,8 @@ AI 助手 `download` 的 `start` / `end` / `precise`（秒或「1:23」，错的
   命中率、两道门、自检在上面都正常，所以 `fp16_embeddings_match_python` 在 Linux arm64 上的线是 0.97（和 int8 那条一样），别处 0.99；
   Linux arm64 只有服务器镜像的 `full` 变体会用到。macOS 上 int8 在压暗的画面上偏得比亮的多（最小 0.951，亮的 0.970），S2 的测试集里暗的画面少，
   在真素材库上重量命中率时要带上夜景、暗场；到时候不够好的话 macOS 也换 fp16（代价：多下 373 MB，两个塔都加载着时内存 1.4 GB 对 0.8 GB）。
-  **没验证到的**：x86_64 的 Mac（Captae 的 Mac 版只发 Apple 芯片的；自己编的话用的是另一份预编译库，int8 在上面对不对没量过，不对的话模型自检会说）；
+  **没验证到的**：x86_64 的 Mac：**Intel 版没有搜画面**。`ort` 没有 x86_64-apple-darwin 的预编译库（编译直接失败），微软从 1.24 起也不出这个平台的动态库，而这里要 1.31 以上（`api-31`）。
+  所以 Intel 版和 Linux、Windows 一样编成运行时加载，安装包里不带库，`runtime_available` 是假，界面和 MCP 上都不出现搜画面。自己从源码编一份 `libonnxruntime.dylib` 放到 `vision/runtime.rs` 找的地方就能用，走 fp16（int8 在上面对不对没量过）；
   老一些的 Apple 芯片（没有 `i8mm` 的 M1）上 int8 的数。
 - **模型自检**（`vision/selfcheck.rs`）：有了上面这件事，模型下好（和改存好）以后、第一次用之前，先拿程序里自带的固定输入各算一遍：四张在代码里画出来的图
   （只用整数算，各平台逐字节相同，不带图片文件：色块风景、像软件界面的、夜里的一排楼、高反差的图形）和四句话（中英各两句），和随程序带的参考向量比
@@ -1857,7 +1858,8 @@ assets/               字体（Geist）、上手引导的剧照、站点图标
 ## 12. 打包
 
 ```
-scripts/build-release.sh         打正式安装包：依次运行下面几步，编译时去掉本机路径
+scripts/build-release.sh         打正式安装包（给这台 Mac 的那种芯片）：依次运行下面几步，编译时去掉本机路径
+scripts/release-macos-intel.sh   发版时打 Intel 版：取 GitHub 的 Intel 机器上编好的 Captae.app，交给 build-release.sh --prebuilt 签名、公证、做 dmg（见下面）
 scripts/fetch-sidecars.sh        准备附带的 yt-dlp（目录版）、deno、ffmpeg / ffprobe、aria2c（从源码编）、libmpv（从源码编）、captae；已经有的跳过，下载的都要校验
 cd apps/desktop/src-tauri && cargo tauri build --config tauri.release.conf.json --bundles app
 scripts/sign-macos.sh            钥匙串里有 Developer ID 证书时：整个 app 重签、签完自检，然后交给 Apple 公证、钉上结果（见下面）
@@ -1879,6 +1881,13 @@ python3 scripts/gen-licenses.py  依赖变了以后重新生成 licenses/rust-cr
 `tauri.release.conf.json` 把附带程序（`externalBin`）、插件文件夹、`licenses/`、`THIRD_PARTY_NOTICES.md` 打进安装包，并且给整个 app 做本地签名：`bundle.macOS` 里
 `"signingIdentity": "-"`、`"hardenedRuntime": false`。没有 Apple 的开发者证书时，不封好整个 app 的签名（只有链接器给主程序加的临时签名、Info.plist 和资源没封），
 从网上下载后打开很可能被说成「已损坏」；hardened runtime 只在公证时有用，本地签名时开着它，yt-dlp 加载不了自己带的 Python 库（没有 Team ID，过不了库校验），deno 也会因为没有 JIT 授权跑不了 JS。
+
+**两种芯片各一个包**（`_aarch64`、`_x64`，不出二合一的 universal：附带程序各带两份，安装包要大一倍）。附带程序都在同一种芯片的机器上准备，不交叉编译（aria2、libmpv 是从源码编的）：
+- Apple 芯片的在维护者的 Mac 上编。Intel 的在 GitHub 的 Intel 机器上编（`release-winlinux.yml` 的 `macos-intel`，公开仓库不收费），跑的是同一个 `build-release.sh`，只做本地签名，
+  `check-bundle.sh` 也在那台 Intel 机器上跑一遍；编出来的 Captae.app 只留作那次运行的产物，不挂到 Release。
+- 证书、公证凭据、更新签名的私钥不放到 GitHub 上：维护者用 `scripts/release-macos-intel.sh <标签>` 取回来，和日志里的提交号、SHA256 对照，再从签名那一步往下做。Apple 芯片的 Mac 上签完自检、检查要跑 Intel 的附带程序，得装 Rosetta。
+- Intel 版和 Apple 芯片版的差别：没有搜画面（6.3）；重新编码用不了 VideoToolbox（第 6 节，退回 libx264）；「更准的对时间」装 `numpy<2`、torch 停在 2.2.2，只用 CPU（`music/align.rs`、`captae_align.py`）。
+  2026-12-28 在 GitHub 的 Intel 机器（macOS 15、Python 3.12）上试过：语音识别和「更准的对时间」的组件都装得上，人声分离、精确对齐、转文字都出了对的结果（3 秒的一句话，分离和对齐各二十几秒，大半是加载模型）。
 
 **libmpv**（播放器用，9.4）：Homebrew 的现成包最低要 macOS 27、只有 arm64，还带着 50 个互相用 `/opt/homebrew` 绝对路径引用的动态库（62.5 MB），不能用。
 `fetch-sidecars.sh` 的 `build_libmpv` 从官方源码包编（mpv 0.42.0、FFmpeg 9.1 的库、libass、FreeType、FriBidi、HarfBuzz、dav1d、libplacebo；meson、ninja 这些工具装进缓存目录里自己的 venv，不动 Homebrew）：
@@ -2073,11 +2082,12 @@ Linux 的附带程序不放 `/usr/bin`：会和系统的 ffmpeg、aria2c 冲突�
 - 走 Captae 的代理设置（`net::effective`），连「不走代理的主机」一起：插件自己的 `.proxy()` 用 `Proxy::all`、不认例外，所以先 `no_proxy()` 清空，
   再用 `configure_client` 按算出来的代理加上（`app_update::with_proxy`，和 `net::build_with` 同一种写法）；读不出系统代理时什么都不设，交给插件自己读。
   插件用的是 reqwest 0.13，桌面端的 Cargo.toml 只为它打开 `socks` 特性（手动填 socks5 时也能用）。请求里没有任何标识用户的东西。
-- latest.json 用 Tauri 的静态格式，四个键。插件先找「系统-架构-安装方式」，所以不写不带安装方式的 `linux-x86_64`，免得 deb 版拿到 AppImage：
+- latest.json 用 Tauri 的静态格式，五个键。插件先找「系统-架构-安装方式」，所以不写不带安装方式的 `linux-x86_64`，免得 deb 版拿到 AppImage：
 
 | 安装方式 | 键 | 更新包 | 怎么装 |
 |---|---|---|---|
 | macOS | `darwin-aarch64-app` | `Captae_<版本>_aarch64.app.tar.gz` | 换掉 `/Applications/Captae.app`；没写权限时系统弹管理员密码框 |
+| macOS（Intel） | `darwin-x86_64-app` | `Captae_<版本>_x64.app.tar.gz` | 同上 |
 | Windows | `windows-x86_64-nsis` | 安装程序本身 `Captae_<版本>_x64-setup.exe` | passive 模式运行（只有进度条，不用点）；装之前 `installer-hooks.nsh` 结束安装目录里的附带程序（浏览器拉起的 captae.exe 也算）、把旧的 captae.exe 挪开（14.7） |
 | Linux AppImage | `linux-x86_64-appimage` | `.AppImage` 本身 | 换掉 `$APPIMAGE` 那个文件 |
 | Linux deb | `linux-x86_64-deb` | `.deb` | Captae 自己装（`app_update.rs` 的 `deb::install`）：`pkexec dpkg -i`，系统弹密码框；没有认证代理时退回 zenity / kdialog 问密码交给 `sudo -S`；用户取消就不装 |
@@ -2172,11 +2182,13 @@ Captae 更新带来了更新的 yt-dlp、而 yt-dlp 的自动更新关着（或�
 - macOS：`scripts/build-release.sh` 在钉好公证结果以后，把 Captae.app 原样打成 `target/release/bundle/updater/Captae_<版本>_aarch64.app.tar.gz`
   （Tauri 打包时自己生成的那份在重签之前，不能用；先查没有硬链接，插件用 Rust 的 tar 包解不开硬链接；`COPYFILE_DISABLE`、`--no-mac-metadata` 不打进 ._ 文件和扩展属性），
   用 `scripts/sign-update.sh` 签名，`scripts/check-update-package.sh` 检查（签名；照插件的做法解开以后 codesign、Gatekeeper、公证结果、版本、符号链接数）。
+- macOS 的 Intel 版：`release-winlinux.yml` 的 `macos-intel` 编好以后，`scripts/release-macos-intel.sh <标签>` 取回来走同样的步骤，更新包叫 `Captae_<版本>_x64.app.tar.gz`（第 12 节）。
+  `release-sign-updates.sh` 只传更新包：`Captae_<版本>_aarch64.dmg`、`Captae_<版本>_x64.dmg` 两个安装包都要自己先传到草稿 Release。
 - Windows、Linux：`release-winlinux.yml` 照旧在 GitHub 的机器上打包、检查、挂到草稿 Release，只多在日志里打印每个安装包的 SHA256（`CAPTAE-SHA256` 开头）。
   一个平台没打成就只重打那一个（`only`）；代码总取标签，检查脚本取运行流水线的那个提交，这时签名脚本用 `--run "<第一次> <重打那次>"` 把两次的日志都给它。
   编译器钉在候选包测过的那一版（流水线里的 `RUST`），不跟着 stable 走。
 - `scripts/release-sign-updates.sh <标签>`（维护者的 Mac 上）：下载草稿上的 Windows 安装程序、deb、AppImage，和 CI 日志里的 SHA256 对照，本机签名，
-  生成 latest.json（四个键缺一个就停；`notes` 是 `apps/desktop/release-notes/<版本>.json` 的说明，没有这个文件或者 `i18n.py check --strict` 不过就停），上传 macOS 的更新包、四个 `.sig`、latest.json，再按 GitHub 给每个文件算的 SHA256 生成 `SHA256SUMS.txt`（本机有的逐个对照，不一样就停）。
+  生成 latest.json（五个键缺一个就停，这一版不发 Intel 的话加 `--no-intel`；`notes` 是 `apps/desktop/release-notes/<版本>.json` 的说明，没有这个文件或者 `i18n.py check --strict` 不过就停），上传 macOS 的两个更新包、五个 `.sig`、latest.json，再按 GitHub 给每个文件算的 SHA256 生成 `SHA256SUMS.txt`（本机有的逐个对照，不一样就停）。
   安装包已经在 `target/release/updater-<版本>/` 里、和 Release 上一样的不再下（网慢时可以先用别的办法下好）。只认草稿 Release。
 - 发布前演练：`release-sign-updates.sh <标签> --no-upload --base-url http://127.0.0.1:<端口>` 生成一份指向本机的 latest.json，用本机测试服务和上一版的测试版更新过去。
 - `scripts/check-bundle.sh`、`check-bundle-linux.sh`、`check-bundle-windows.ps1` 各加一项：安装方式标记、更新公钥和 tauri.conf.json 一致、更新地址是正式地址、自带 yt-dlp 的 `version.txt`。

@@ -2808,10 +2808,28 @@ fn last_write(p: &Path) -> Option<i64> {
     Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as i64)
 }
 
+/// 删掉可能还有程序在往里写的目录（取消录直播时 yt-dlp 还没来得及结束）。
+/// 直接删的话，清空以后、删目录之前它又建出一个文件，目录就删不掉；先改名，它按原来的路径就建不了新文件了
+fn remove_busy_dir(d: &Path) {
+    let mut gone = d.as_os_str().to_owned();
+    gone.push(".del");
+    let gone = PathBuf::from(gone);
+    // 上次没删完剩下的（比如删到一半 Captae 退出了）：不先清掉的话改不了名
+    let _ = std::fs::remove_dir_all(&gone);
+    // 改不了名（Windows 上里面有文件正开着）就按原来的名字删
+    let d = if std::fs::rename(d, &gone).is_ok() { gone.as_path() } else { d };
+    // 改名那一刻正好在建的文件可能落进来，再删一次就干净了
+    for _ in 0..5 {
+        if std::fs::remove_dir_all(d).is_ok() || !d.exists() {
+            break;
+        }
+    }
+}
+
 /// yt-dlp 这个任务的中间文件目录整个删掉（失败了重试也接不上、或者取消了）
 fn remove_tmp(j: &Job) {
     if let Some(t) = &j.tmp {
-        let _ = std::fs::remove_dir_all(t);
+        remove_busy_dir(t);
         if let Some(parent) = t.parent() {
             let _ = std::fs::remove_dir(parent);
         }
@@ -3607,6 +3625,31 @@ mod tests {
         assert!(until(5, || !crate::tools::test_alive(pid)).await, "取消以后录制的进程 {pid} 还在");
         assert!(!tmp.exists() && !out.join(".captae-tmp").exists(), "录到的部分要删掉");
         assert_eq!(core.lib.count().unwrap(), 0, "不进素材库");
+    }
+
+    /// 删中间目录时还有程序在往里写（取消录直播，yt-dlp 还没结束）：照样删干净
+    #[cfg(unix)]
+    #[test]
+    fn dir_being_written_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..200 {
+            let tmp = dir.path().join(i.to_string());
+            std::fs::create_dir_all(&tmp).unwrap();
+            let part = tmp.join("live.mp4.part");
+            std::fs::write(&part, "x").unwrap();
+            // 上次删到一半剩下的也一起清掉
+            std::fs::create_dir_all(dir.path().join(format!("{i}.del/left"))).unwrap();
+            // 目录没了就写不进去，自己停下
+            let writer = std::thread::spawn(move || while std::fs::OpenOptions::new().append(true).create(true).open(&part).is_ok() {});
+            remove_busy_dir(&tmp);
+            // 没删掉的话先让写的那个停下，再报错
+            let left = std::fs::read_dir(dir.path()).unwrap().count();
+            while tmp.exists() {
+                let _ = std::fs::remove_dir_all(&tmp);
+            }
+            writer.join().unwrap();
+            assert_eq!(left, 0, "第 {i} 次没删干净");
+        }
     }
 
     /// 用真的 ffmpeg 做几秒测试画面（没有 ffmpeg 的机器上跳过这几个测试）
