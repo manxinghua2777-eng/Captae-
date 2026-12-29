@@ -406,7 +406,7 @@ AI 助手 `download` 的 `start` / `end` / `precise`（秒或「1:23」，错的
 
 粘小红书图文笔记、抖音图集的链接也能下（原来报「这是图片帖，用插件下」）。桌面端、命令行、AI 助手、服务器都一样（1.0 起：抖音不靠桌面端也能读，见 4.8；小红书只看有没有登录状态）。
 - **读取**（站点解析的登记表里、yt-dlp 之前，4.0）：结果是 `Probed::Gallery`（标题、作者、帖子地址、网站、来源头、每张的原图 / 备用地址 / 实况视频）。
-  - 小红书：短链先跟一次；带这个网站的登录状态请求笔记网页，读 `window.__INITIAL_STATE__`（JS 字面量，字符串外的 `undefined` 换成 null），`note.noteDetailMap[笔记编号].note`。
+  - 小红书：短链先跟一次；带这个网站的登录状态请求笔记网页，读 `window.__INITIAL_STATE__`（JS 字面量，字符串外的 `undefined` 换成 null，`new Set([…])`、`new Map([…])` 换成括号里的内容），`note.noteDetailMap[笔记编号].note`。
     `type` 是 `video` 的交回 yt-dlp；图文的每张从显示地址换成原图 `sns-img-qc.xhscdn.com/<fileId>`（和插件 `sites/xhs.js` 同一条规则），备用一个同尺寸的 JPEG（`?imageView2/2/format/jpg/q/95`，原图是 HEIC 时用它）；
     实况（`livePhoto`）的视频取 `stream.h264[0].masterUrl`。**要登录**：2026-11-30 实测不登录时网页跳到 404（「当前笔记暂时无法浏览」，error_code 300031）或登录页。
     所以没有 Captae 里的小红书登录状态（没登录，或者设置成从浏览器读，jar 里没有）时不读，交回 yt-dlp：视频笔记它不登录也能下，图文它报「图片帖」，小红书的模块再翻成「要登录」（`Site::retell`）。
@@ -414,6 +414,8 @@ AI 助手 `download` 的 `start` / `end` / `precise`（秒或「1:23」，错的
     reqwest 换域名跳转时去掉了 Cookie，用 rednote.com 的登录状态再请求一次落到的地址（落到登录页时取 redirectPath）。只认 noteId 对得上的那条笔记；地址只要 http(s)。
     带着登录状态的请求被挡在验证页、登录页时还不知道是图文还是视频，先让 yt-dlp 不带登录状态再读一次（`signed_out`，issue #32：登录过期以后，
     本来不登录也能下的视频笔记一直报「要验证」），读到就用它的；读不到（图文它报「图片帖」）还是报「要验证」「要登录」。
+    网页里有 `__INITIAL_STATE__`、Captae 却读不懂时（网站改了写法）也这样再读一次，读不到报「暂时读不了这个网站（可能是网站改版了）」，不报「要验证」：
+    issue #11 就是网页里多了一处 `new Set([])`，整份读不出来，图文一直误报「要验证」。
     只用到普通的请求和登录状态，不用网页环境：1.0 去掉了原来「只在桌面端读」的那一句，命令行和服务器上有小红书的登录状态就能读
     （那里怎么登录是网页版的事）。手机端不读（`Site::ready` 按 Runner 判断；手机上下好的图集现在只会把第一张存进相册，先不做）。
     测试开关 `CAPTAE_TEST_XHS_ORIGIN=http://127.0.0.1:端口` 把笔记网页改到本机的测试服务上读（只认 127.0.0.1）。
@@ -524,6 +526,7 @@ AI 助手 `download` 的 `start` / `end` / `precise`（秒或「1:23」，错的
 - **登录存储**：不用 Tauri 的 cookie 接口（它会去掉域名前面的点，删不掉 `.youtube.com`、也拿不到子域名的 cookie），桌面端用 objc2 直接读写 `WKWebsiteDataStore(forIdentifier:)`。
   测试版（设了 `CAPTAE_HOME`）的存储标识由数据目录算出来，碰不到正式版的登录状态。`<数据目录>/logins.json` 只记登录过哪些网站和时间，没有 cookie。
 - **判断登录成功**：每秒读一次，这个网站的登录 cookie（YouTube `SAPISID`、B 站 `SESSDATA`、X `auth_token`、Instagram `sessionid`、抖音 / TikTok `sid_tt`……）出现或变了 → 记下、重试等着的任务、关窗。
+  小红书的 `web_session` 访客也有（打开网页十几秒就发，值以 `030037` 开头），这样的不算登录（`login::is_guest`）；不排除的话窗口会自己关掉、显示成已登录。
   打开前就登录着的不自动关，等用户点「完成」；人机验证没有固定的 cookie，也等「完成」。「取消」、红色关闭按钮 = 关窗，任务留在失败。
 - **关窗先卸掉网页**：macOS 上 wry 销毁 webview 时会多 retain 一次，WKWebView 永远不释放，网页在看不见的地方接着跑（抖音验证窗口关了视频还在出声）。
   所以关窗（完成、取消、红色按钮，红色按钮先 `prevent_close`）一律先藏起窗口、停掉页面里的声音和视频、两块 webview 跳到 `about:blank`，

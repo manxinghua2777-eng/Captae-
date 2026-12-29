@@ -649,7 +649,7 @@ fn login_marks(key: &str, cookies: &[Cookie]) -> Vec<String> {
     let now = now_secs();
     let mut v: Vec<String> = cookies
         .iter()
-        .filter(|c| site.login_cookies.contains(&c.name.as_str()) && !c.value.is_empty() && !c.expired(now) && site.domains.iter().any(|d| login::host_under(c.bare_domain(), d)))
+        .filter(|c| login::is_login_cookie(site, c, now))
         .map(|c| format!("{}={}", c.name, c.value))
         .collect();
     v.sort();
