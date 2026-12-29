@@ -2403,7 +2403,8 @@ svg { display: block; flex: none; }
         // 操作栏里已经有「做成图片」的帖子（连同它引用的帖子）不再浮出胶囊；找不到操作栏的照旧浮出来
         let top = a;
         while (top && top.parentElement?.closest('article')) top = top.parentElement.closest('article');
-        if (a && postId(a) && !toolPosts.has(top)) { target = a; kind = 'ximg'; }
+        // 停在引用的帖子上做的也是外面这条，和操作栏里的按钮一样（长帖在引用框里只显示开头）
+        if (top && postId(top) && !toolPosts.has(top)) { target = top; kind = 'ximg'; }
         // 打开的这一条帖子（回复不算）
         else if (top && plainPost(top) && postId(top) === postFromUrl(location.pathname)) { target = top; kind = 'md'; }
       }
@@ -2487,9 +2488,9 @@ svg { display: block; flex: none; }
     }
     return null;
   }
-  /** 网页上的这条帖子。展开、切换译文以后帖子元素可能被 X 重新画过：每次按编号重新找 */
   /** 网页上编号是 id 的那条帖子。引用框里嵌着的那条不算：长帖在里面只显示开头，照它做出来的是半截 */
   const pagePost = id => [...document.querySelectorAll('article')].find(a => !a.parentElement?.closest('article') && postId(a) === id);
+  /** 网页上的这条帖子。展开、切换译文以后帖子元素可能被 X 重新画过：每次按编号重新找 */
   function findPost(art, id) {
     const a = art.isConnected ? art : pagePost(id);
     if (!a) throw new Error(tr('读不到这条帖子'));

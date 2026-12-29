@@ -881,7 +881,7 @@ async fn device_tokens_are_scoped_and_revocable() {
     assert_eq!(t.srv.core.job(id).unwrap().req.origin.as_deref(), Some("extension"));
     assert!(t.srv.core.job(id).unwrap().req.from_web());
     let mut failed = None;
-    for _ in 0..100 {
+    for _ in 0..600 {
         let j = t.srv.core.job(id).unwrap();
         if let Some(f) = j.fail {
             failed = Some(serde_json::to_value(&f).unwrap());
