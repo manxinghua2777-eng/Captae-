@@ -18,7 +18,7 @@ use crate::tools::Toolbox;
 use crate::tr;
 use crate::util::{clock, mb, now_ms};
 use anyhow::{anyhow, bail, Result};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -937,23 +937,29 @@ impl Core {
         jobs.remove(&id)
     }
 
+    /// 这个任务会用到的 M3U8 播放列表。中间目录是按列表的地址算的，列表里别的任务（没下完的）也指到同一个的不算：那个目录现在归它。
+    /// 不能只比任务的链接，主列表和它里面某一档的地址分别加进来，用的是同一个目录
+    fn own_playlists(&self, j: &Job) -> Vec<String> {
+        let all = |j: &Job| -> HashSet<String> { j.vars.iter().map(|v| v.uri.clone()).chain(std::iter::once(j.url.clone())).collect() };
+        let used: HashSet<String> = self.jobs().iter().filter(|o| o.id != j.id && o.state != JobState::Done).flat_map(all).collect();
+        all(j).into_iter().filter(|u| !used.contains(u)).collect()
+    }
+
     /// 取消、移除的任务真的停下来以后再清一次 M3U8 的中间目录：取消那一刻正在写的一段会把刚删掉的目录又建出来。
-    /// 同一个链接又加了一次的不动，中间目录是按链接算的，现在归它
-    fn sweep_cancelled(&self, id: JobId) {
+    /// 返回清干净了没有（Windows 上那一段还开着时删不掉）
+    fn sweep_cancelled(&self, id: JobId) -> bool {
         if self.job(id).is_some() {
-            return; // 暂停：留着，下次接着下
+            return true; // 暂停：留着，下次接着下
         }
-        let Some(j) = self.gone.lock().unwrap().get(&id).cloned() else { return };
-        if self.jobs().iter().any(|o| o.url == j.url) {
-            return;
-        }
-        for v in j.vars.iter().map(|v| v.uri.as_str()).chain(std::iter::once(j.url.as_str())) {
-            let _ = std::fs::remove_dir_all(hls::work_dir(&self.paths, v));
-        }
+        let Some(j) = self.gone.lock().unwrap().get(&id).cloned() else { return true };
+        self.own_playlists(&j).iter().map(|v| hls::work_dir(&self.paths, v)).fold(true, |ok, d| {
+            let _ = std::fs::remove_dir_all(&d);
+            ok && !d.exists()
+        })
     }
 
     fn cleanup_partial(&self, j: &Job) {
-        for v in j.vars.iter().map(|v| v.uri.as_str()).chain(std::iter::once(j.url.as_str())) {
+        for v in &self.own_playlists(j) {
             let _ = std::fs::remove_dir_all(hls::work_dir(&self.paths, v));
             // 0.5.0 及以前按另一种名字放的
             let _ = std::fs::remove_dir_all(hls::legacy_work_dir(&self.paths, v));
@@ -1108,8 +1114,12 @@ impl Core {
             };
             let Some(r) = r else {
                 // 写文件在另外的线程上，停下来那一刻可能还有一段没写完
-                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                core.sweep_cancelled(id);
+                for ms in [300, 1000, 3000] {
+                    tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                    if core.sweep_cancelled(id) {
+                        break;
+                    }
+                }
                 return;
             };
             // Captae 正在退出（`tools::kill_all` 已经开始结束附带程序）：aria2c、yt-dlp、ffmpeg 是被结束的，不是下载出错，
@@ -3681,6 +3691,35 @@ mod tests {
             assert_eq!(h.snapshot().url, j.url);
             assert!(h.update(|_| ()).is_none());
             assert!(core.job(j.id).is_none() && core.jobs().is_empty());
+        }
+    }
+
+    /// 主列表和它里面某一档分别加进来，中间目录是同一个：取消一个，不能删掉另一个正在用的；下完的不算在用
+    #[tokio::test]
+    async fn cancel_keeps_playlist_of_other_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::portable(&dir.path().join("home"));
+        paths.ensure().unwrap();
+        let core = Core::open(Options { paths, sidecar_dir: None, restore: false }).await.unwrap();
+        let (master, media) = ("http://127.0.0.1:9/master.m3u8", "http://127.0.0.1:9/720.m3u8");
+        for (state, kept) in [(JobState::Pause, true), (JobState::Done, false)] {
+            let a = core.add(AddRequest { url: master.into(), ..Default::default() }).unwrap();
+            let b = core.add(AddRequest { url: media.into(), ..Default::default() }).unwrap();
+            for id in [a.id, b.id] {
+                core.stop(id);
+            }
+            core.handle(a.id).update(|j| j.vars = vec![Variant { r: String::new(), p: String::new(), b: 0.0, mb: 0.0, bps: 0.0, uri: media.into(), audio: None }]);
+            core.handle(b.id).update(|j| j.state = state);
+            let (own, shared) = (hls::work_dir(&core.paths, master), hls::work_dir(&core.paths, media));
+            for d in [&own, &shared] {
+                std::fs::create_dir_all(d).unwrap();
+            }
+            core.act(a.id, JobAction::Cancel).unwrap();
+            assert!(core.sweep_cancelled(a.id));
+            assert!(!own.exists());
+            assert_eq!(shared.exists(), kept);
+            core.act(b.id, JobAction::Remove).unwrap();
+            let _ = std::fs::remove_dir_all(&shared);
         }
     }
 
