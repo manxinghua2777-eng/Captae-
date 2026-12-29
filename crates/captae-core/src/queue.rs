@@ -939,10 +939,15 @@ impl Core {
 
     /// 这个任务会用到的 M3U8 播放列表。中间目录是按列表的地址算的，列表里别的任务（没下完的）也指到同一个的不算：那个目录现在归它。
     /// 不能只比任务的链接，主列表和它里面某一档的地址分别加进来，用的是同一个目录
+    /// 别的任务只算它选中的那一档，同一个主列表里没选的它不会用
     fn own_playlists(&self, j: &Job) -> Vec<String> {
-        let all = |j: &Job| -> HashSet<String> { j.vars.iter().map(|v| v.uri.clone()).chain(std::iter::once(j.url.clone())).collect() };
-        let used: HashSet<String> = self.jobs().iter().filter(|o| o.id != j.id && o.state != JobState::Done).flat_map(all).collect();
-        all(j).into_iter().filter(|u| !used.contains(u)).collect()
+        let used: HashSet<String> = self
+            .jobs()
+            .iter()
+            .filter(|o| o.id != j.id && o.state != JobState::Done)
+            .flat_map(|o| o.vars.get(o.v_idx).map(|v| v.uri.clone()).into_iter().chain(std::iter::once(o.url.clone())))
+            .collect();
+        j.vars.iter().map(|v| v.uri.clone()).chain(std::iter::once(j.url.clone())).filter(|u| !used.contains(u)).collect()
     }
 
     /// 取消、移除的任务真的停下来以后再清一次 M3U8 的中间目录：取消那一刻正在写的一段会把刚删掉的目录又建出来。
@@ -3702,13 +3707,14 @@ mod tests {
         paths.ensure().unwrap();
         let core = Core::open(Options { paths, sidecar_dir: None, restore: false }).await.unwrap();
         let (master, media) = ("http://127.0.0.1:9/master.m3u8", "http://127.0.0.1:9/720.m3u8");
+        let v = |uri: &str| Variant { r: String::new(), p: String::new(), b: 0.0, mb: 0.0, bps: 0.0, uri: uri.into(), audio: None };
         for (state, kept) in [(JobState::Pause, true), (JobState::Done, false)] {
             let a = core.add(AddRequest { url: master.into(), ..Default::default() }).unwrap();
             let b = core.add(AddRequest { url: media.into(), ..Default::default() }).unwrap();
             for id in [a.id, b.id] {
                 core.stop(id);
             }
-            core.handle(a.id).update(|j| j.vars = vec![Variant { r: String::new(), p: String::new(), b: 0.0, mb: 0.0, bps: 0.0, uri: media.into(), audio: None }]);
+            core.handle(a.id).update(|j| j.vars = vec![v(media)]);
             core.handle(b.id).update(|j| j.state = state);
             let (own, shared) = (hls::work_dir(&core.paths, master), hls::work_dir(&core.paths, media));
             for d in [&own, &shared] {
@@ -3721,6 +3727,21 @@ mod tests {
             core.act(b.id, JobAction::Remove).unwrap();
             let _ = std::fs::remove_dir_all(&shared);
         }
+        // 同一个主列表加了两次、选的清晰度不一样：取消一个，删它自己那一档，留着另一个的
+        let ids = [0, 1].map(|k| {
+            let j = core.add(AddRequest { url: master.into(), quality: Some(k.to_string()), ..Default::default() }).unwrap();
+            core.stop(j.id);
+            core.handle(j.id).update(|j| {
+                (j.vars, j.v_idx, j.state) = (vec![v("http://127.0.0.1:9/1080.m3u8"), v(media)], k, JobState::Pause);
+            });
+            j.id
+        });
+        let dirs = ["http://127.0.0.1:9/1080.m3u8", media].map(|u| hls::work_dir(&core.paths, u));
+        for d in &dirs {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        core.act(ids[0], JobAction::Cancel).unwrap();
+        assert!(!dirs[0].exists() && dirs[1].exists());
     }
 
     /// 删中间目录时还有程序在往里写（取消录直播，yt-dlp 还没结束）：照样删干净
