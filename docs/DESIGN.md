@@ -104,14 +104,22 @@ Opera 另外写 Chrome 的目录，Chrome for Testing 另外写 Chromium 的目�
   | 1 | `sites/channels.rs` | 微信视频号的链接 | 要腾讯元宝 | 不用 | 4.11。分享链接原样交给元宝，所以排在「理顺链接」之前（`Site::raw`） |
   | 2 | `sites/xiaohongshu.rs` | 小红书、rednote 的笔记和短链 | 要小红书 | 不用 | 4.10。图文读成图集；视频笔记、没有登录状态时说「不归我」 |
   | 3 | `sites/douyin/` | 抖音的视频、图集、分享短链 | 不用 | 要 | 4.8。取详情（三条路）再换算 |
-  | 4 | `sites/bilibili.rs` | 哔哩哔哩 | 带上更好 | 不用 | 自己不读，只在 yt-dlp 前后管分 P（4.1） |
-  | 5 | `sites::YtDlp` | 其余所有 | 带上更好 | 不用 | `ytdlp::probe_generic`：yt-dlp `-J`，重试、换客户端、列条目、认直播都在里面 |
+  | 4 | `sites/threads.rs` | Threads 的帖子 | 带上更好 | 不用 | 读帖子网页里带的数据，见下面 |
+  | 5 | `sites/bilibili.rs` | 哔哩哔哩 | 带上更好 | 不用 | 自己不读，只在 yt-dlp 前后管分 P（4.1） |
+  | 6 | `sites::YtDlp` | 其余所有 | 带上更好 | 不用 | `ytdlp::probe_generic`：yt-dlp `-J`，重试、换客户端、列条目、认直播都在里面 |
 
   视频号之后先拆跳转包装、理顺链接（`detect::unwrap_remote` / `canonical`），再问后面几个。交回 yt-dlp 以后读失败的，认这个链接的模块可以换个说法
   （`Site::retell`：小红书图文 yt-dlp 只会说「图片帖」，翻成「要登录」）。交给 yt-dlp 读的站点还能在它前后管三样：这个链接要不要当列表读、
   读到的单个视频属于哪个列表、给列表里各条起名字（B 站分 P 用，`keeps_playlist` / `playlist_of` / `name_entries`）。
   X 的图片地址（`pbs.twimg.com/media/<编号>?format=jpg&name=small`）路径里没有扩展名，`detect` 按 `format` 认成图片直接下（原来当成网页交给 yt-dlp，存成只有一帧的 mp4）；
   jpg、png 理顺时换成原图 `name=orig`，webp 没有这一档（404），留着原来的大小。
+- **Threads**（2026-12-29 加，yt-dlp 没有它的提取器）：认 `threads.com`、`threads.net` 的 `/@用户名/post/<短编号>` 和 `/t/<短编号>`，个人主页不认。
+  公开的帖子不登录就能读：帖子网页的几段 `<script type="application/json">` 里有整条帖子的数据，样子和 Instagram 的接口一样。请求要像浏览器打开网页
+  （`Accept: text/html…` 加 `Sec-Fetch-Mode: navigate`），少一样也回 200，但网页里没有帖子数据。先不带登录状态读，读不到又有登录状态时再带上读一次。
+  只有图片的读成图集（4.10，每张取最大的一档，就是上传时的尺寸）；一个视频的当视频；几个视频、图片和视频混着的读成列表（每一项带 `item`，选中以后按序号再读），选中的图片按「单张图片」照原样存。
+  视频用网页给的 mp4 直链（h264、带声音），DASH 清单里没有更大的，只拿它的总时长。帖子自己没有图片和视频时，下它嵌的 Instagram 帖子的，再看引用的帖子的。
+  跳到首页 `?error=invalid_post` 报「看不了」，跳到登录页报「要登录」。手机端不收图集，纯图片的帖子照旧报「图片帖」，混着的只列视频。
+  真的读一遍：`CAPTAE_TEST_THREADS=1 cargo test -p captae-core threads::tests::real`。
 - **加一个站点**：在 `sites/` 下加一个模块实现 `Site`，登记到 `registry()` 里 yt-dlp 的前面。站点解析编在 Captae 里，版本跟着 Captae（`sites::VERSION`），不单独更新。
   原来的路径 `captae_core::douyin`、`xiaohongshu`、`channels` 还在（从 `sites` 转出）。
 - **设置里的 Captae Engine 卡**（`updater::parts(tools, 数据目录, 自动更新开没开)`）：五个组成部分（站点解析、yt-dlp、FFmpeg、aria2、deno）各自的版本、
@@ -1219,6 +1227,11 @@ AI 助手页据此显示「已连接 · Claude Desktop · 2 分钟前用过」�
   多图帖的轮播是 `ul`，网页只挂正在看的和相邻的一两张，每张按自己的 `translateX` 算序号，第一个 `li` 是撑总宽度用的。其余几张打开菜单时向 Instagram 自己的接口要
   （`/api/v1/media/<编号>/info/`，编号由帖子短编号换算，同源、带浏览器里的登录，只读），取每张最大的一档；接口回的文件名和网页上显示的对得上才用。
   没登录、超时（8 秒）或对不上时只给网页上已经有的几张，菜单里写明尺寸可能小一些、也可能不全。图片和视频混着的帖子：正看着视频时按钮管视频，正看着图片时菜单只列图片，文件名里的序号是它在帖子里的第几张。
+- Threads（2026-12-29 加，站点模块 `threads.js`，没登录时在帖子页、个人主页上实测）：操作栏里分享后面，样子照 X 那种只有图标的（`x`），颜色照旁边的图标，鼠标停上去一层淡底。
+  每条帖子是一个 `[data-pressable-container]`（没有 `article`），引用的帖子在里面再套一个、有自己的操作栏，各管各的；短编号从包着 `<time>` 的链接里取，点开大图的查看器里没有这个链接，看网址。
+  操作栏按样子认（一排 3 个以上带图标的 `[role=button]`、高度不超过 60 像素、取最后一个）：图标的名字跟着界面语言变，多张的帖子里每个视频上的静音按钮也会排成一排。
+  图片在 `<picture>` 里，全部图片都已经在网页上，`srcset` 最大的一档就是上传时的尺寸，不用问接口；看不出正在看哪一张，菜单里每张列一行（和 X 一样）。
+  视频的封面图不在 `<picture>` 里，和下载引擎读回的列表比封面的文件名，知道是第几个。图片和视频混着的帖子，操作栏的按钮交给 Captae 选；每个视频上的浮动按钮组只在视频够宽（240 像素）时出，多张的帖子里常常不到这么宽。
 - 小红书图文笔记（2026-11-28 加）：同一个位置的按钮，菜单是「全部 N 张原图」「只下这一张」（只有一张时是「原图」）。图片从弹窗轮播里读
   （`data-swiper-slide-index`，首尾复制出来的 `swiper-slide-duplicate` 不算），原图是 `sns-img-qc.xhscdn.com/<fileId>`（fileId 从显示的地址里取，`rednotecdn.com` 上的也一样），
   按文件头认格式（服务器常回 `application/octet-stream`）；原图是 HEIC 时换成加 `?imageView2/2/format/jpg/q/95` 的同尺寸 JPEG，都取不到用显示的那一档 webp。

@@ -101,7 +101,7 @@
   /* 站点模块（lib/sites/）：网页上的视频属于哪条帖子。有模块的网站，视频一律按模块认出来的帖子交给 Captae，
    * 不用标签页的网址（信息流里标签页的网址是首页、搜索页，帖子页上回复和引用里的视频也不是主帖的）。见 docs/DESIGN.md 第 8 节 */
   const SITE_MODS = [[/(^|\.)youtube\.com$/, 'youtube'], [/(^|\.)(x|twitter)\.com$/, 'x'], [/(^|\.)(xiaohongshu|rednote)\.com$/, 'xhs'], [/(^|\.)bilibili\.com$/, 'bili'],
-    [/(^|\.)tiktok\.com$/, 'tiktok'], [/(^|\.)douyin\.com$/, 'douyin'], [/(^|\.)instagram\.com$/, 'instagram'], [/(^|\.)facebook\.com$/, 'facebook']];
+    [/(^|\.)tiktok\.com$/, 'tiktok'], [/(^|\.)douyin\.com$/, 'douyin'], [/(^|\.)instagram\.com$/, 'instagram'], [/(^|\.)facebook\.com$/, 'facebook'], [/(^|\.)threads\.(com|net)$/, 'threads']];
   const siteMod = (SITE_MODS.find(([re]) => re.test(location.hostname)) || [])[1];
   let site = null;
   if (siteMod) {
@@ -1451,6 +1451,8 @@
       kids.push(h('div', { class: 'cx-sep', attrs: { role: 'separator' } }));
     }
     let opts = [];
+    // Threads 的帖子图片和视频混着放，下载引擎两样都列
+    const chooseSub = m.own && m.own.mixed ? tr('交给 Captae，列出全部视频和图片，选好再下') : tr('交给 Captae，列出全部视频，选好再下');
     const warn = text => h('div', { class: 'cx-note', data: { tone: 'warn' }, style: 'margin:2px 4px 6px' }, icon('alert', 16), h('div', { class: 'grow', text }));
     if (m.kind === 'unknown') {
       // 有站点模块的网站上认不出这个视频是哪条帖子的：不拿标签页的网址去下（多半是首页、搜索页，会下错）
@@ -1463,17 +1465,17 @@
     } else if (mm.probe && mm.probe.choose && chk && chk.entry && !mm.o.multi) {
       // 多视频的帖子：鼠标停着的就是其中一个，只下它；要别的交给 Captae 选
       const e = chk.entry, n = (mm.probe.entries || []).length;
-      kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: [tr('这条帖子里的第{k}个视频（共{n}个）', { k: e.n, n }), e.dur ? clock(e.dur) : ''].filter(Boolean).join(' · ') })));
+      kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: [m.own.mixed ? tr('这条帖子里的第{k}个（共{n}个）', { k: e.n, n }) : tr('这条帖子里的第{k}个视频（共{n}个）', { k: e.n, n }), e.dur ? clock(e.dur) : ''].filter(Boolean).join(' · ') })));
       const ch = q => e.item ? { q, item: e.item } : { q, uri: e.url };
       opts = [
         { ch: ch('best'), label: tr('最清晰'), fmt: 'MP4', size: '', rec: true },
         { ch: ch('audio'), label: tr('只要声音'), fmt: 'MP3', size: '' },
-        { ch: { q: 'best' }, label: tr('在 Captae 里选要下的'), sub: tr('交给 Captae，列出全部视频，选好再下'), size: '', choose: true, sep: true },
+        { ch: { q: 'best' }, label: tr('在 Captae 里选要下的'), sub: chooseSub, size: '', choose: true, sep: true },
       ];
     } else if (mm.probe && mm.probe.choose) {
       const n = (mm.probe.entries || []).length;
-      kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: n > 1 ? tr('这里有{n}个视频', { n }) : tr('这是一个播放列表') })));
-      opts = [{ ch: { q: 'best' }, label: tr('在 Captae 里选要下的'), sub: tr('交给 Captae，列出全部视频，选好再下'), size: '', choose: true }];
+      kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: m.own && m.own.mixed ? tr('这条帖子里有{n}个视频和图片', { n }) : n > 1 ? tr('这里有{n}个视频', { n }) : tr('这是一个播放列表') })));
+      opts = [{ ch: { q: 'best' }, label: tr('在 Captae 里选要下的'), sub: chooseSub, size: '', choose: true }];
     } else {
       kids.unshift(h('div', { class: 'h' }, h('span', { class: 't', text: head })));
       // 网页上放的是加密的高清，嗅探到的那几路没列（lib/sniff.js 的 scrambledHls，GitHub issue #20）：下面是 Captae 按网页读到的

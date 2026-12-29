@@ -1130,3 +1130,112 @@ test('定格版里那一小段脚本的哈希和脚本对得上（写死的，ht
   const d = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(boot.code))).toString('base64');
   assert.equal(boot.hash, `'sha256-${d}'`);
 });
+
+/* ---- Threads（2026-12-29）：照真网页的样子搭的假帖子。kinds 里 i 是图片、v 是视频、c 是只有封面的视频（还没放上来） ---- */
+const threads = await import('../extension/lib/sites/threads.js');
+/** 最小的假 DOM：只认这几种选择器，够站点模块用 */
+function el(localName, attrs = {}, ...children) {
+  const e = { localName, attrs, children: children.filter(c => typeof c === 'object'), parentElement: null, textContent: children.map(c => (typeof c === 'string' ? c : c.textContent)).join('') };
+  for (const c of e.children) c.parentElement = e;
+  e.src = attrs.src || '';
+  e.currentSrc = '';
+  e.getAttribute = k => attrs[k] ?? null;
+  e.getBoundingClientRect = () => ({ height: attrs.h ?? 36, width: 40 });
+  const one = (s, n) => {
+    const m = s.match(/^(\w+)?((?:\[[^\]]+\])*)$/);
+    if (!m || (m[1] && n.localName !== m[1])) return false;
+    return [...m[2].matchAll(/\[([\w-]+)(?:(\*)?="?([^"\]]*)"?)?\]/g)].every(([, k, star, v]) => n.attrs[k] != null && (v == null || (star ? n.attrs[k].includes(v) : n.attrs[k] === v)));
+  };
+  const hit = (sel, n) => sel.split(/\s*,\s*/).some(s => {
+    const ps = s.split(/\s+/);
+    if (!one(ps.pop(), n)) return false;
+    let p = n.parentElement;
+    while (ps.length) { while (p && !one(ps[ps.length - 1], p)) p = p.parentElement; if (!p) return false; ps.pop(); p = p.parentElement; }
+    return true;
+  });
+  e.matches = s => hit(s, e);
+  e.closest = s => { for (let n = e; n; n = n.parentElement) if (hit(s, n)) return n; return null; };
+  e.querySelectorAll = s => e.children.flatMap(c => [...(hit(s, c) ? [c] : []), ...c.querySelectorAll(s)]);
+  e.querySelector = s => e.querySelectorAll(s)[0] || null;
+  return e;
+}
+const thFile = n => `https://scontent.cdninstagram.com/v/t51/${n}_n.jpg`;
+const thBtn = () => el('div', {}, el('div', { role: 'button' }, el('svg')));
+function thPost({ code = 'AAAAA1', user = 'some.one', kinds = '', link = true, preview = false, text = '你好  Threads', nested = [] } = {}) {
+  const tile = (k, n) => k === 'i'
+    ? el('div', {}, el('picture', {}, el('img', { src: thFile(n) + '?w=640', srcset: `${thFile(n)}?a=1,2&w=640 640w,${thFile(n)}?a=1,2&w=2000 2000w,${thFile(n)}?a=1,2&w=1080 1080w` })))
+    : el('div', {}, el('img', { height: '100%', src: thFile(n) + '?cover' }), el('div', {}, ...(k === 'v' ? [el('div', {}, el('video'))] : [])), el('div', { role: 'button' }, el('svg')));
+  return el('div', { 'data-pressable-container': 'true' },
+    el('a', { href: `/@${user}` }, el('picture', {}, el('img', { src: 'https://scontent.cdninstagram.com/v/avatar.jpg' }))),
+    link ? el('a', { href: `/@${user}/post/${code}` }, el('time', {}, '1h')) : el('div'),
+    el('span', { dir: 'auto' }, text),
+    preview ? el('a', { href: 'https://l.threads.com/?u=x' }, el('div', {}, el('img', { height: '100%', src: thFile('link') }))) : el('div'),
+    el('div', { h: 280 }, ...[...kinds].map(tile)),
+    ...nested,
+    el('div', { h: 36 }, thBtn(), thBtn(), thBtn(), thBtn()));
+}
+const thDoc = (...posts) => el('body', {}, ...posts);
+const thHome = loc('https://www.threads.com/');
+
+test('Threads：帖子地址（个人主页、别的网站不算），面板认得帖子页', () => {
+  assert.deepEqual(threads.postOf('/@nasa/post/Df-IxZ8AgOO'), { user: 'nasa', code: 'Df-IxZ8AgOO' });
+  assert.deepEqual(threads.postOf('https://www.threads.net/@some.one_1/post/Df-IxZ8AgOO/media?x=1'), { user: 'some.one_1', code: 'Df-IxZ8AgOO' });
+  for (const u of ['/@nasa', '/@nasa/replies', 'https://www.instagram.com/@nasa/post/Df-IxZ8AgOO', '/@nasa/post/%E0%A4%A']) assert.equal(threads.postOf(u), null, u);
+  assert.equal(sniff.pageSite('https://www.threads.com/@nasa/post/Df-IxZ8AgOO'), 'Threads');
+  assert.equal(sniff.pageSite('https://www.threads.com/@nasa'), null);
+});
+
+test('Threads：srcset 逗号后面没有空格、地址里也有逗号，取最大的一档', () => {
+  assert.equal(threads.biggest('https://a/1.jpg?x=1,2 640w,https://a/2.jpg?x=1,2 2000w, https://a/3.jpg 1080w'), 'https://a/2.jpg?x=1,2');
+  assert.equal(threads.biggest(''), '');
+});
+
+test('Threads 按钮：单个视频、图片、混着放各是哪一种；没有图片和视频、只有链接预览图、视频还没放上来的不放', () => {
+  const doc = thDoc(thPost({ kinds: 'v' }), thPost({ code: 'BBBBB1', kinds: 'ii' }), thPost({ code: 'CCCCC1', kinds: 'ivv' }), thPost({ code: 'DDDDD1' }), thPost({ code: 'EEEEE1', preview: true }), thPost({ code: 'FFFFF1', kinds: 'c' }));
+  const s = threads.slots(doc, thHome);
+  assert.deepEqual(s.map(x => [x.videos.length, x.image, x.multi]), [[1, false, false], [0, true, false], [2, false, true]]);
+  for (const x of s) {
+    assert.equal(x.bar.children.length, 4, '放在帖子底下那一排，不是多张那一长条');
+    assert.equal(x.after, x.bar.children[3], '分享后面');
+  }
+});
+
+test('Threads：视频是哪条帖子、第几个；读回来的编号或者封面对上才算', () => {
+  const box = thPost({ kinds: 'ivv' });
+  thDoc(box);
+  const [v1, v2] = box.querySelectorAll('video');
+  const o = threads.owner(v2, loc('https://www.threads.com/@other/post/ZZZZZ1'));
+  assert.deepEqual([o.url, o.key, o.n, o.of, o.mixed], ['https://www.threads.com/@some.one/post/AAAAA1', 'AAAAA1', 3, 3, true]);
+  assert.equal(o.match('123', thFile(2) + '?stp=x'), true, '列表里封面一样的那一项');
+  assert.equal(o.match('124', thFile(1)), false);
+  assert.equal(o.match('AAAAA1', ''), true, '列表本身的编号');
+  assert.equal(o.match(null, ''), null);
+  assert.equal(threads.owner(v1, thHome).n, 2);
+  const one = thPost({ kinds: 'v' });
+  const oo = threads.owner(one.querySelector('video'), thHome);
+  assert.deepEqual([oo.of, oo.mixed, oo.match('AAAAA1', 'https://x/other.jpg'), oo.match('BBBBB1', 'https://x/other.jpg')], [1, false, true, false]);
+});
+
+test('Threads：引用的帖子各管各的；没有自己链接的查看器看网址，引用的不看', () => {
+  const q = thPost({ code: 'QQQQQ1', user: 'quoted', kinds: 'v' });
+  const box = thPost({ nested: [q] });
+  const s = threads.slots(thDoc(box), thHome);
+  assert.equal(s.length, 1, '外层自己没有图片和视频');
+  assert.equal(threads.owner(s[0].videos[0], thHome).key, 'QQQQQ1');
+  const here = loc('https://www.threads.com/@some.one/post/VVVVV1/media');
+  const viewer = thPost({ kinds: 'v', link: false });
+  thDoc(viewer);
+  assert.equal(threads.owner(viewer.querySelector('video'), here).key, 'VVVVV1');
+  assert.equal(threads.owner(viewer.querySelector('video'), thHome), null);
+  const lost = thPost({ kinds: 'v', link: false });
+  thDoc(thPost({ nested: [lost] }));
+  assert.equal(threads.owner(lost.querySelector('video'), here), null);
+});
+
+test('Threads 图片帖：每张取最大的一档，头像不算；文件名是帖子开头的字', () => {
+  const box = thPost({ kinds: 'ii' });
+  assert.deepEqual(threads.images(box).list, [0, 1].map(n => ({ shown: thFile(n) + '?w=640', url: thFile(n) + '?a=1,2&w=2000', jpg: '', pos: n })));
+  assert.deepEqual(threads.imageMeta(box, thHome), { title: '你好 Threads', author: '@some.one' });
+  assert.equal(threads.imageMeta(thPost({ kinds: 'i', text: '' }), thHome).title, '@some.one AAAAA1');
+  assert.equal(threads.note(box, thHome).match('AAAAA1'), true);
+});
