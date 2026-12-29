@@ -2131,6 +2131,17 @@ svg { display: block; flex: none; }
 
   /* ---------------- 位置 ---------------- */
   let tip = null;
+  /** 视频整个在外层的裁剪框左边或右边（轮播里没轮到的那一张）：网页上看不见它，按钮组画出来会盖住旁边别的东西。
+   *  会裁掉内容的外层一秒找一次就够，位置每次现量 */
+  function clippedAway(v, o, r) {
+    const now = Date.now();
+    if (!o.clips || now - o.clipsAt > 1000) {
+      o.clipsAt = now;
+      o.clips = [];
+      for (let p = v.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') o.clips.push(p);
+    }
+    return o.clips.some(p => { const c = p.getBoundingClientRect(); return c.width > 0 && (r.left >= c.right - 1 || r.right <= c.left + 1); });
+  }
   function place() {
     for (const [v, o] of overlays) {
       if (!v.isConnected || !S.inj) { o.box.remove(); overlays.delete(v); continue; }
@@ -2141,7 +2152,7 @@ svg { display: block; flex: none; }
       const y = Math.max(r.top + 12, 8);
       // 贴着视频露在窗口里的那部分的右上角：视频比窗口宽、右边超出去时，按钮组不跟着跑到窗口外
       const right = Math.min(r.right, document.documentElement.clientWidth || innerWidth);
-      o.box.hidden = r.bottom < y + 44 || r.top > innerHeight - 44 || r.width < 240 || right - r.left < w + 24;
+      o.box.hidden = r.bottom < y + 44 || r.top > innerHeight - 44 || r.width < 240 || right - r.left < w + 24 || clippedAway(v, o, r);
       o.box.style.translate = `${Math.round(Math.max(r.left + 12, right - 12 - w))}px ${Math.round(y)}px`;
     }
     // 按钮一时看不见（抖音鼠标离开那一列一会儿就把整列藏起来）：菜单留在原地，不跳到窗口左上角
