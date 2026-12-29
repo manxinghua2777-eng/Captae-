@@ -533,6 +533,10 @@
   grid-template-columns: 0 1fr;
   transition: none;
 }
+/* Windows、Linux 的窗口顶上给自己画的标题条留了一段（theme.css），标题条收起来了，这一段也不留，不然画面上面有一条窗口底色 */
+:root[data-pfull]:not([data-os="mac"]) .cp-window {
+  padding-top: 0;
+}
 :root[data-pfull] .cp-side,
 :root[data-pfull] .cp-side-float,
 :root[data-pfull] .cp-side-scrim,

@@ -539,6 +539,24 @@ fn set_arg(v: &mut Vec<String>, k: &str, val: &str) {
     }
 }
 
+/// H.264 的 4:2:0 画面宽高都要是双数：有的视频是单数（853×480 这种），直接编码 ffmpeg 会报「width not divisible by 2」、一个字节都写不出来。
+/// 重新编码成 H.264、宽或高又是单数时，裁掉最边上那一列（行）。已经在缩放的（`scale=-2:高`）宽度本来就是双数，不用管
+pub(crate) fn even_size(args: &mut Vec<String>, info: &Probe) {
+    let odd = info.width.is_some_and(|w| w % 2 == 1) || info.height.is_some_and(|h| h % 2 == 1);
+    if !odd || !args.iter().any(|a| a == "libx264") {
+        return;
+    }
+    const CROP: &str = "crop=trunc(iw/2)*2:trunc(ih/2)*2";
+    match args.iter().position(|a| a == "-vf") {
+        Some(i) if i + 1 < args.len() => {
+            if !args[i + 1].starts_with("scale=-2:") {
+                args[i + 1] = format!("{},{CROP}", args[i + 1]);
+            }
+        }
+        _ => args.extend(["-vf".into(), CROP.into()]),
+    }
+}
+
 /// 目标格式 + 画质 → (扩展名, 编码参数)。每种编码的「画质」旋钮不一样：
 /// H.264 / VP9 调 crf，ProRes 换档位（LT / 422 / HQ），MP3 调 VBR 档，AAC 调码率，图片调质量。
 /// FLAC / WAV / PNG 是无损的，画质选项不起作用。
@@ -596,6 +614,7 @@ pub async fn convert_with(tools: &Toolbox, src: &Path, format: &str, out_dir: Op
             args.extend(["-vf".into(), format!("scale=-2:{h}")]);
         }
     }
+    even_size(&mut args, &info);
     let out = convert_out_path(src, format, out_dir)?;
     let pre = vec!["-i".to_string(), src.display().to_string()];
     Job { tools, duration: info.duration, extra }.run(&pre, &args, &out, on).await?;
@@ -722,6 +741,7 @@ pub async fn trim(tools: &Toolbox, src: &Path, o: &TrimOpts, out_dir: Option<&Pa
         if let Some(b) = o.bitrate_kbps {
             mid.extend(["-b:v".into(), format!("{b}k")]);
         }
+        even_size(&mut mid, &info);
     } else if has_video {
         mid.extend(["-c:v", "copy"].map(String::from));
     }
@@ -975,7 +995,8 @@ pub async fn burn_subtitles(tools: &Toolbox, video: &Path, subs: &Path, on: impl
         Some(f) => format!("subtitles='{esc}':force_style='FontName={f}'"),
         None => format!("subtitles='{esc}'"),
     };
-    let mid: Vec<String> = ["-vf", &vf, "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"].iter().map(|s| s.to_string()).collect();
+    let mut mid: Vec<String> = ["-vf", &vf, "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"].iter().map(|s| s.to_string()).collect();
+    even_size(&mut mid, &info);
     let r = Job { tools, duration: info.duration, extra: vec![] }.run(&["-i".into(), video.display().to_string()], &mid, &out, on).await;
     let _ = tokio::fs::remove_file(&tmp).await;
     r?;
@@ -1594,6 +1615,31 @@ mod tests {
         assert!(!concat_compatible(&[v(640, 25.0, true), v(640, 30.0, true)]));
         assert!(!concat_compatible(&[v(640, 25.0, true), v(640, 25.0, false)]));
     }
+    /// 宽高是单数的视频（853×480）：精确剪、转成 MOV 都要编得出来，画面裁成双数
+    #[tokio::test]
+    async fn odd_size_reencodes() {
+        let d = std::env::temp_dir().join(format!("captae-odd-{}", crate::util::stamp()));
+        std::fs::create_dir_all(&d).unwrap();
+        let src = d.join("odd.mkv");
+        let made = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=161x91:rate=10:duration=2", "-c:v", "ffv1", "-pix_fmt", "yuv444p"])
+            .arg(&src)
+            .status()
+            .is_ok_and(|s| s.success());
+        if !made {
+            eprintln!("没有 ffmpeg，跳过");
+            return;
+        }
+        let tools = Toolbox::default();
+        let cut = trim(&tools, &src, &TrimOpts { start: 0.5, end: 1.5, precise: true, ..Default::default() }, None, vec![], |_| {}).await.unwrap();
+        let mov = convert(&tools, &src, "MOV", None, vec![], |_| {}).await.unwrap();
+        for f in [cut, mov] {
+            let i = probe(&tools, &f).await.unwrap();
+            assert_eq!((i.width, i.height), (Some(160), Some(90)), "{}", f.display());
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn trim_labels() {
         assert_eq!(trim_label(0.0), "0.00");
