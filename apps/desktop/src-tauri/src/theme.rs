@@ -33,12 +33,37 @@ fn pick(t: Theme, light: (u8, u8, u8), dark: (u8, u8, u8)) -> (u8, u8, u8) {
     }
 }
 
-/// 主窗口建起来以前：把外观写进它的配置，页面第一次画就是对的
+/// 系统现在的外观，建窗口以前就能问。`AppleInterfaceStyle` 只在深色时有（「自动」到了晚上也会写上）
+#[cfg(target_os = "macos")]
+fn system() -> Option<Theme> {
+    use objc2_foundation::{NSString, NSUserDefaults};
+    let v = NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleInterfaceStyle"));
+    Some(if v.is_some_and(|v| v.to_string() == "Dark") { Theme::Dark } else { Theme::Light })
+}
+
+/// 系统现在的外观：设置 › 个性化 › 颜色里的「应用模式」
+#[cfg(windows)]
+fn system() -> Option<Theme> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    let k = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").ok()?;
+    let light: u32 = k.get_value("AppsUseLightTheme").ok()?;
+    Some(if light == 0 { Theme::Dark } else { Theme::Light })
+}
+
+/// Linux 上各个桌面记的地方不一样，等窗口建好问它（`paint`）
+#[cfg(not(any(target_os = "macos", windows)))]
+fn system() -> Option<Theme> {
+    None
+}
+
+/// 主窗口建起来以前：把外观和背景色写进它的配置，第一次画就是对的。跟随系统时只写背景色，外观留空，系统换了才会跟着换
 pub fn before_build<R: tauri::Runtime>(ctx: &mut tauri::Context<R>, s: &Settings) {
-    let Some(t) = picked(s) else { return };
+    let picked = picked(s);
+    let Some(t) = picked.or_else(system) else { return };
     let (r, g, b) = pick(t, SIDE_LIGHT, SIDE_DARK);
     for w in &mut ctx.config_mut().app.windows {
-        w.theme = Some(t);
+        w.theme = picked;
         w.background_color = Some(ConfigColor(r, g, b, 255));
     }
 }
