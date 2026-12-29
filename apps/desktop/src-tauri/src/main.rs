@@ -106,15 +106,12 @@ async fn install_whisper(st: State<'_, App>, model: Option<String>) -> R<Value> 
     ops::app::install_whisper(&st.core, model).await.map_err(e)
 }
 
-/// 插件文件夹：安装包里随附在 Resources/extension，开发时用仓库里的 extension/。
+/// 插件文件夹：安装包里随附在 Resources/extension（macOS、AppImage 拷出来再给用户），开发时用仓库里的 extension/。
 /// 仓库的位置是编译时写进程序的绝对路径（里面有编译人的用户名），只在调试版里编译，正式版只认安装包里的（scripts/build-release.sh）
-fn extension_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+fn extension_dir(app: &tauri::AppHandle, paths: &Paths) -> Option<PathBuf> {
     let bundled = app.path().resource_dir().ok().map(|d| d.join("extension"));
-    // Linux 的 AppImage：用拷到数据目录里的那份（ext_cmds::stable_extension_dir）
-    let bundled = match (bundled, app.try_state::<App>()) {
-        (Some(b), Some(a)) if b.join("manifest.json").exists() => Some(ext_cmds::stable_extension_dir(b, &a.core.paths.data)),
-        (b, _) => b,
-    };
+    // macOS、Linux 的 AppImage：安装包里的那份浏览器选不了，用拷出来的（ext_cmds::stable_extension_dir）
+    let bundled = bundled.map(|b| if b.join("manifest.json").exists() { ext_cmds::stable_extension_dir(b, paths) } else { b });
     #[cfg(debug_assertions)]
     let dev = Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../extension"));
     #[cfg(not(debug_assertions))]
@@ -123,16 +120,16 @@ fn extension_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-fn extension_path(app: tauri::AppHandle) -> R<PathBuf> {
-    extension_dir(&app).ok_or_else(|| tr!("没有找到插件文件夹"))
+fn extension_path(app: tauri::AppHandle, st: State<App>) -> R<PathBuf> {
+    extension_dir(&app, &st.core.paths).ok_or_else(|| tr!("没有找到插件文件夹"))
 }
 
 /// 插件还没上架商店：在文件管理器（访达 / 文件资源管理器）里显示插件文件夹，并用对应浏览器打开扩展程序页面，用户照着「加载已解压的扩展程序」装。
 /// 认得的浏览器和插件宿主登记的是同一张表（`native_host::browsers`）；`browser` 是表里的 id（chrome / edge-beta / vivaldi / aside……）。
 /// 怎么把浏览器起起来按系统分（open_browser.rs）
 #[tauri::command]
-fn extension_install_help(app: tauri::AppHandle, browser: Option<String>) -> R<PathBuf> {
-    let dir = extension_dir(&app).ok_or_else(|| tr!("没有找到插件文件夹"))?;
+fn extension_install_help(app: tauri::AppHandle, st: State<App>, browser: Option<String>) -> R<PathBuf> {
+    let dir = extension_dir(&app, &st.core.paths).ok_or_else(|| tr!("没有找到插件文件夹"))?;
     let _ = reveal_path(&dir);
     let id = browser.unwrap_or_else(|| "chrome".into());
     let list = captae_core::native_host::browsers(&captae_core::native_host::home_dir());
@@ -516,6 +513,11 @@ fn main() {
             if !login::separate_store() {
                 tracing::info!("macOS 14 以下没有单独的网页数据存储：登录窗口用默认存储（和 Captae 界面共用）");
             }
+            // 拷出来给浏览器用的插件文件夹（AppImage、macOS）：换了新版先更新它，再开下面的控制接口。
+            // 插件从接口听说 Captae 更新了就从这里重新加载自己，同一版只试一次，晚了会读到旧的
+            if ext_cmds::refresh_on_start(&paths) {
+                let _ = extension_dir(app.handle(), &paths);
+            }
             // 本地控制接口：CLI、MCP、浏览器插件通过它找到这个窗口
             let h = app.handle().clone();
             let on_focus: captae_core::api::OnFocus = std::sync::Arc::new(move |t: captae_core::api::FocusTarget| {
@@ -580,9 +582,6 @@ fn main() {
             // 播放器（player/）：mpv 到第一次打开素材时才加载；这里只登记状态，macOS 上顺带核对主窗口的 webview 不画背景
             app.manage(player::Player::new(app.handle()));
             player::init(app.handle());
-            // AppImage：启动时就把插件文件夹拷到数据目录（换了新版的 AppImage 时更新它），插件从这里重新加载自己
-            #[cfg(target_os = "linux")]
-            let _ = extension_dir(app.handle());
             // Captae 自己的更新：读记录、算装不装得了，打开 1 分钟后查一次，之后每 24 小时一次（app_update.rs）
             app_update::init(app.handle(), &paths.data);
             // 被 kill（SIGTERM）、终端关掉（SIGHUP）、终端里按 Ctrl-C（SIGINT）时也和 ⌘Q 一样收拾再退出

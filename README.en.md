@@ -214,7 +214,7 @@ The extension isn't in the stores yet, so load it in developer mode:
 
 1. Open Captae, go to the “Browser extension” page in the sidebar (or page 2 of the Welcome tour), choose your browser and click “Install”. This opens that browser's extensions page and shows the extension folder in Finder (File Explorer on Windows, your file manager on Linux).
 2. Turn on “Developer mode” in the top-right corner of the extensions page.
-3. Click “Load unpacked” and choose the extension folder (`Captae.app/Contents/Resources/extension` on macOS, `extension` in the install folder on Windows, `/usr/lib/Captae/extension` for the Linux deb and `~/.local/share/captae/extension` for the AppImage; you can copy the location on the “Browser extension” page).
+3. Click “Load unpacked” and choose the extension folder (`Captae Extension` in Movies › Captae on macOS, `extension` in the install folder on Windows, `/usr/lib/Captae/extension` for the Linux deb and `~/.local/share/captae/extension` for the AppImage; you can copy the location on the “Browser extension” page). On macOS you can also drag the folder from Finder onto the extensions page.
 4. Back in Captae, once you see “Connected”, you're done. Each time Captae starts, it registers the connector the extension needs with the browsers you have installed, so there's nothing to set up by hand.
 
 ## Signing in to sites that need it

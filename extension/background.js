@@ -406,7 +406,7 @@ async function connState() {
     const h = await native('hello', { version: VERSION, browser: browserName(), caps: ['login'] }, 10000);
     r = { conn: h.app ? 'ok' : 'off', clipboardApp: !!h.clipboard, hostVersion: h.version || '', appVersion: h.appVersion || '' };
     syncLang(h.lang).catch(() => {});
-    followApp(h.appVersion || h.version || '').catch(() => {});
+    followApp(h.appVersion || h.version || '', !!h.app).catch(() => {});
   } catch (e) {
     if (e.code === 'HOST_MISSING') r = { conn: 'nohost' };
     else if (e.code === 'HOST_BROKEN') r = { conn: 'broken', reason: e.reason || connReason };
@@ -424,10 +424,17 @@ function newerVersion(a, b) {
   return false;
 }
 
-/* Captae 更新以后插件跟着换（docs/DESIGN.md 第 15 节）：插件是「加载已解压」装的，文件夹在 Captae 的安装包里，
- * Captae 换成新版以后文件夹里已经是新文件，但浏览器里跑的还是旧代码。Captae 比插件新时从文件夹重新加载一次；
- * 同一个版本只试一次：重新加载以后还是旧的（从别的文件夹装的），记下 stale，工具栏面板里说明怎么更新 */
-async function followApp(appVersion) {
+/* 插件文件夹里现在是哪一版。「加载已解压」的插件，浏览器每次都从磁盘读文件，所以跑着旧代码也能看到新的 manifest.json；读不到（正在换）为空 */
+async function diskVersion() {
+  try { return (await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json()).version || ''; } catch { return ''; }
+}
+
+/* Captae 更新以后插件跟着换（docs/DESIGN.md 第 15 节）：插件是「加载已解压」装的，Captae 换成新版以后浏览器里跑的还是旧代码。
+ * Captae 比插件新、文件夹里也已经是新文件时重新加载一次；同一个版本只试一次。
+ * 文件夹在安装包里的（Windows、deb、以前从 .app 里装的），换了新版马上就是新的；拷出来的那份（macOS、AppImage）要等新版 Captae 打开才更新，
+ * 所以先看文件夹里是哪一版，不然没打开 Captae 时提前重新加载，读到的还是旧文件，这一版也不再试了（2026-12-28 在 macOS 虚拟机里测到）。
+ * Captae 开着（running）而文件夹里还是旧的：插件是从别的文件夹装的，记下 stale，工具栏面板里说明怎么更新 */
+async function followApp(appVersion, running) {
   const { reloadedFor } = await chrome.storage.local.get('reloadedFor');
   // 已经换到这一版（或更新的）了：记号不要了。不然装回旧版的 Captae 再更新一次，碰上同一个版本号就不再重新加载
   if (reloadedFor && !newerVersion(reloadedFor, VERSION)) await chrome.storage.local.remove('reloadedFor');
@@ -436,12 +443,12 @@ async function followApp(appVersion) {
     return;
   }
   const self = chrome.management && chrome.management.getSelf ? await chrome.management.getSelf().catch(() => null) : null;
-  if (self && self.installType === 'development' && reloadedFor !== appVersion) {
+  if (self && self.installType === 'development' && reloadedFor !== appVersion && newerVersion(await diskVersion(), VERSION)) {
     await chrome.storage.local.set({ reloadedFor: appVersion });
     chrome.runtime.reload();
     return;
   }
-  await chrome.storage.local.set({ stale: appVersion });
+  if (running) await chrome.storage.local.set({ stale: appVersion });
 }
 
 /* 浏览器开着就每分钟打一次招呼：桌面端据此显示「插件已连上」，工具栏图标也跟着变 */
