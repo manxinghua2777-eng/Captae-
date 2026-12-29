@@ -1,0 +1,58 @@
+import { chromium } from 'playwright';
+import { execSync, spawn, spawnSync } from 'child_process';
+import fs from 'fs'; import path from 'path';
+const S = 'C:\\e2e\\shots\\'; let n = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ps = c => { const r = spawnSync('powershell', ['-NoProfile', '-Command', c], { encoding: 'utf8' }); return (r.stdout + r.stderr).trim(); };
+const log = (...a) => console.log(...a);
+const step = async (name, f) => { try { const r = await f(); log('✓', name, r === undefined ? '' : JSON.stringify(r)); return r; } catch (e) { log('✗', name, String(e.message || e).slice(0, 600)); await desk('fail-' + name.replace(/\W+/g, '_')).catch(() => {}); } };
+async function desk(name) { ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[Windows.Forms.SystemInformation]::VirtualScreen;$m=New-Object Drawing.Bitmap $b.Width,$b.Height;$g=[Drawing.Graphics]::FromImage($m);$g.CopyFromScreen(0,0,0,0,$m.Size);$m.Save('${S}${String(++n).padStart(2, '0')}-${name}.png')`); }
+const loc = () => ps(`(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*,HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* -EA SilentlyContinue | ? DisplayName -like 'Captae*' | select -First 1 | % { $_.InstallLocation + '|' + $_.DisplayVersion + '|' + $_.UninstallString })`).replace(/"/g, '').split('|');
+let browser, page, child, exe;
+async function start() {
+  child = spawn(exe, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' }, detached: true, stdio: 'ignore' });
+  for (let i = 0; i < 60; i++) { try { browser = await chromium.connectOverCDP('http://127.0.0.1:9333'); break; } catch { await sleep(1000); } }
+  if (!browser) throw new Error('CDP 连不上');
+  for (let i = 0; i < 30; i++) { page = browser.contexts().flatMap(c => c.pages()).find(p => /tauri|index/.test(p.url())); if (page) break; await sleep(500); }
+  page.setDefaultTimeout(8000); await sleep(4000);
+}
+async function stop() { await browser?.close().catch(() => {}); browser = null; ps(`Get-Process | ? Path -eq '${exe}' | % { $_.CloseMainWindow() }`); for (let i = 0; i < 15 && ps(`(Get-Process | ? Path -eq '${exe}').Count`) !== '0'; i++) await sleep(1000); const left = ps(`(Get-Process | ? Path -like '${path.dirname(exe)}*').Name -join ','`); if (left) log('退出后还在的进程：', left); await sleep(1500); }
+const text = () => page.evaluate(() => document.body.innerText.replace(/\n+/g, ' | ').slice(0, 1500));
+const cli = (...a) => { const r = spawnSync(path.join(path.dirname(exe), 'captae.exe'), a, { encoding: 'utf8', timeout: 240000 }); return (r.stdout + r.stderr).trim(); };
+const box = () => page.locator('textarea, input[placeholder*="link"]').first();
+const paste = async u => { await page.getByText('Downloads', { exact: true }).first().click(); await sleep(600); const b = box(); await b.click(); await b.fill(u); await sleep(900); await page.keyboard.press('Enter'); };
+
+const inst = f => { const r = spawnSync(f, ['/S'], { timeout: 180000 }); return r.status; };
+const setup = d => path.join(d, fs.readdirSync(d, { recursive: true }).find(f => /setup\.exe$/.test(f)));
+await step('装 1.0.0', async () => { const st = inst(setup('C:\\e2e\\old')); const [d, v] = loc(); exe = fs.readdirSync(d).filter(f => /\.exe$/i.test(f)).map(f => path.join(d, f)).find(f => /captae-desktop|Captae\.exe$/i.test(f) && fs.statSync(f).size > 20e6) || path.join(d, 'captae-desktop.exe'); return { st, d, v, exes: fs.readdirSync(d).filter(f => /\.exe$/i.test(f)), exe }; });
+await step('打开 1.0.0', async () => { await start(); await desk('v100-first'); await page.getByText('Skip', { exact: true }).click().catch(() => {}); await sleep(1000); return (await text()).slice(0, 200); });
+await step('1.0.0 下直链', async () => { await paste('https://download.blender.org/peach/trailer/trailer_480p.mov'); await sleep(15000); await page.getByText('Library', { exact: true }).first().click(); await sleep(1500); await desk('v100-library'); return (await text()).slice(0, 300); });
+await step('退出 1.0.0', stop);
+await step('覆盖安装 1.1.0', async () => { const st = inst(setup('C:\\e2e\\new')); return { st, loc: loc() }; });
+await step('打开 1.1.0', async () => { await start(); await desk('v110-first'); return (await text()).slice(0, 700); });
+await step('关掉更新内容', async () => { for (const t of ['Got it', 'OK', 'Done', 'Close']) { const b = page.getByRole('button', { name: t, exact: true }); if (await b.count()) { await b.first().click(); return t; } } await page.keyboard.press('Escape'); return 'Escape'; });
+await step('库还在', async () => { await page.getByText('Library', { exact: true }).first().click(); await sleep(1500); await desk('v110-library'); const t = await text(); if (!/trailer_480p/.test(t)) throw new Error(t); });
+await step('命令行 status', async () => cli('status'));
+for (const [k, u] of [['YouTube', 'https://www.youtube.com/watch?v=jNQXAC9IVRw'], ['B站', 'https://www.bilibili.com/video/BV1GJ411x7h7'], ['X 图片', 'https://pbs.twimg.com/media/HaVOSdDXsAAExYs?format=jpg&name=small'], ['Threads', 'https://www.threads.com/@zuck/post/DhBo9uzkuuy']]) await step('命令行下 ' + k, async () => cli('download', u, '--json').slice(-500));
+await step('只要音频', async () => cli('download', 'https://download.blender.org/peach/trailer/trailer_480p.mov', '--audio', '--json').slice(-400));
+const settings = async () => { await page.keyboard.press('Escape'); await page.locator('button[aria-label*="Settings"], [title*="Settings"]').first().click(); await sleep(1000); };
+const appearance = async v => { const row = page.getByText('Appearance', { exact: true }); await row.scrollIntoViewIfNeeded(); await page.evaluate(() => { const r = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent === 'Appearance'); let p = r; while (p && !p.querySelector('button,[role=combobox],select')) p = p.parentElement; p.querySelector('button,[role=combobox],select').setAttribute('data-e2e', 'ap'); }); await page.locator('[data-e2e=ap]').click(); await sleep(500); await page.locator('[role=option],[role=menuitemradio],[role=menuitem]').filter({ hasText: v }).first().click(); await sleep(1000); return page.evaluate(() => document.documentElement.dataset.theme); };
+await step('外观 深色', async () => { await settings(); const r = await appearance(/^Dark/); await desk('dark-settings'); return r; });
+await step('深色各页', async () => { await page.keyboard.press('Escape'); await sleep(500); for (const p of ['Downloads', 'Library', 'Subscriptions', 'AI assistant', 'Browser extension']) { await page.getByText(p, { exact: true }).first().click(); await sleep(1300); await desk('dark-' + p.replace(/ /g, '')); } });
+await step('外观 浅色', async () => { await settings(); const r = await appearance(/^Light/); await desk('light-settings'); return r; });
+const sys = v => ps(`$k='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';Set-ItemProperty $k AppsUseLightTheme ${v};Set-ItemProperty $k SystemUsesLightTheme ${v};Add-Type -Name N -Namespace W -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,string l,uint f,uint t,out IntPtr r);';$r=[IntPtr]::Zero;[W.N]::SendMessageTimeout([IntPtr]0xffff,0x1a,[IntPtr]::Zero,'ImmersiveColorSet',2,3000,[ref]$r)|Out-Null`);
+await step('外观 跟随系统', async () => { const r = []; r.push(await appearance(/system/i)); for (const v of [0, 1, 0]) { sys(v); await sleep(2500); r.push([v, await page.evaluate(() => [document.documentElement.dataset.theme, matchMedia('(prefers-color-scheme: dark)').matches])]); } await desk('system-dark'); return r; });
+await step('播放器', async () => { await page.keyboard.press('Escape'); await page.getByText('Library', { exact: true }).first().click(); await sleep(1000); await page.getByText('trailer_480p.mov').first().dblclick(); await sleep(5000); await desk('player'); await page.keyboard.press('Space'); await sleep(1000); await page.keyboard.press('f'); await sleep(2500); await desk('player-full'); await page.keyboard.press('Escape'); await sleep(1500); await desk('player-back'); return (await text()).slice(0, 300); });
+await step('退出再打开', async () => { await stop(); await start(); await desk('reopen-dark'); return [await page.evaluate(() => document.documentElement.dataset.theme), (await text()).slice(0, 200)]; });
+const tree = d => { try { return fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.join(e.parentPath || e.path, e.name)); } catch { return []; } };
+const dirs = () => ['Videos', 'Music', 'Pictures', 'Downloads'].flatMap(x => tree(path.join(process.env.USERPROFILE, x)));
+await step('取消不留残留', async () => { const out = []; for (const u of ['https://download.blender.org/peach/bigbuckbunny_movies/big_buck_bunny_1080p_h264.mov', 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8']) { const before = dirs(); await paste(u); await sleep(6000); await desk('downloading'); const during = dirs().filter(f => !before.includes(f)); const b = page.locator('button[aria-label*="Cancel"], button[title*="Cancel"]'); const labels = await page.evaluate(() => [...document.querySelectorAll('button')].map(b => b.getAttribute('aria-label') || b.title || b.innerText).filter(Boolean)); if (await b.count()) await b.first().click(); else { out.push(['没找到取消', labels]); continue; } await sleep(1500); await desk('cancelled'); const c = page.getByRole('button', { name: /^(Cancel download|Remove|Delete|Cancel)$/ }); if (await c.count()) await c.first().click().catch(() => {}); await sleep(15000); out.push({ u, during, left: dirs().filter(f => !before.includes(f)) }); } return out; });
+await step('插件连接并从 Threads 下载', async () => {
+  const d = path.dirname(exe); const ext = [path.join(d, 'extension'), path.join(d, 'resources', 'extension')].find(p => fs.existsSync(path.join(p, 'manifest.json'))) || tree(d).filter(f => /extension\\manifest\.json$/.test(f)).map(f => path.dirname(f))[0];
+  log('插件目录', ext, ps('Get-ChildItem HKCU:\\Software\\*\\*\\NativeMessagingHosts,HKCU:\\Software\\*\\NativeMessagingHosts -EA SilentlyContinue | % Name'));
+  ps(`$v=(Get-ItemProperty 'HKCU:\\Software\\Google\\Chrome\\NativeMessagingHosts\\app.captae.bridge' -EA SilentlyContinue).'(default)'; if($v){New-Item -Force 'HKCU:\\Software\\Chromium\\NativeMessagingHosts\\app.captae.bridge' -Value $v}`);
+  const ctx = await chromium.launchPersistentContext('C:\\e2e\\ud', { channel: 'chromium', headless: false, viewport: { width: 1000, height: 650 }, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+  const pg = await ctx.newPage(); const u = 'https://www.threads.com/@zuck/post/DhBo9uzkuuy'; await pg.goto(u, { waitUntil: 'domcontentloaded' }); await pg.waitForSelector('captae-nb', { timeout: 20000 }); await sleep(3000);
+  for (let i = 0; i < 4 && await pg.$('[role=dialog]'); i++) { await pg.keyboard.press('Escape'); await pg.mouse.click(970, 620); await sleep(700); }
+  const h = await pg.$('captae-nb'); await h.evaluate(e => e.scrollIntoView({ block: 'center' })); await sleep(800); const b = await h.boundingBox(); await pg.mouse.click(b.x + 18, b.y + 18); await sleep(8000); await desk('threads-menu'); await pg.mouse.click(b.x + 40, b.y + 88); await sleep(14000); await desk('threads-done'); await ctx.close(); return dirs().filter(f => /Muse|zuck/i.test(f)); });
+await step('卸载', async () => { await stop(); const [d, , un] = loc(); const r = spawnSync(un.replace(/\s*\/.*$/, ''), ['/S'], { timeout: 120000 }); await sleep(8000); return { st: r.status, left: tree(d).slice(0, 10), reg: loc()[0] }; });
