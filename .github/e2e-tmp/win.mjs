@@ -38,7 +38,7 @@ const which = process.argv[2];
 ps(`$k='HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps';New-Item -Force $k|Out-Null;Set-ItemProperty $k DumpFolder 'C:\\e2e\\shots\\dumps';Set-ItemProperty $k DumpType 1 -Type DWord`);
 await step('装', async () => { const st = inst(setup('C:\\e2e\\' + which)); const [d, v] = loc(); exe = path.join(d, 'captae-desktop.exe'); return { st, d, v }; });
 await step('打开', async () => { await start(); await page.getByText('Skip', { exact: true }).click().catch(() => {}); await sleep(1000); });
-for (const [i, wait] of [4000, 9000, 2500, 6000].entries()) await step('取消 M3U8 第 ' + (i + 1) + ' 次', async () => {
+for (const [i, wait] of [9000, 4000, 9000, 6000, 2500, 9000, 7000, 8000, 5000, 9000].entries()) await step('取消 M3U8 第 ' + (i + 1) + ' 次', async () => {
   if (child.exitCode !== null) { await start(); await page.getByText('Skip', { exact: true }).click().catch(() => {}); }
   log(ps(`Get-CimInstance Win32_Process | ? {$_.Name -match 'captae|yt-dlp|ffmpeg|aria2|deno|node'} | % { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.Name)" }`));
   await paste('http://127.0.0.1:8099/x36xhzz/x36xhzz.m3u8'); await sleep(wait);
@@ -46,7 +46,7 @@ for (const [i, wait] of [4000, 9000, 2500, 6000].entries()) await step('取消 M
   const b = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(b => b.innerText.trim() === 'Cancel').pop(); b?.click(); return !!b; });
   if (!b) { await page.getByRole('button', { name: 'More', exact: true }).nth(1).click(); await sleep(600); await page.locator('[role=menuitem]').filter({ hasText: /cancel/i }).first().click(); }
   await sleep(700); const c = page.getByRole('button', { name: 'Cancel download', exact: true }); if (await c.count()) await c.first().click();
-  await sleep(6000); await desk('after-' + i); return { code: child.exitCode, text: child.exitCode === null ? (await text()).slice(0, 700) : '' };
+  await sleep(4000); await desk('after-' + i); return { left: tree(path.join(path.dirname(exe), 'data', 'work')).length, code: child.exitCode, text: child.exitCode === null ? (await text()).slice(0, 700) : '' };
 });
 log(ps("Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-20)} -EA SilentlyContinue | ? {$_.Message -match 'captae'} | select -First 5 | % Message"));
 process.exit(0);
