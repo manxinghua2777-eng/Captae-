@@ -42,6 +42,7 @@ mod music_pack_cmds;
 mod open_browser;
 mod subs_cmds;
 mod task_cmds;
+mod theme;
 // 搜画面（1.0 第 2 阶段 C 块）
 mod vision_cmds;
 // 加入 Apple Music（M2）：系统接口（ShazamKit、Apple 事件）和 Tauri 命令，只在 macOS 有
@@ -90,8 +91,10 @@ fn set_settings(handle: tauri::AppHandle, app: State<App>, patch: Value) -> R<Se
     if patch.get("language").is_some() {
         menu::apply(&handle);
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = handle;
+    // 改了外观：窗口跟着换（页面自己换自己的）
+    if patch.get("theme").is_some() {
+        theme::apply(&handle, &s);
+    }
     Ok(s)
 }
 
@@ -469,7 +472,11 @@ fn main() {
     // --page library|agent：直接打开某一页（托盘菜单、系统通知点进来用）
     let start_page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
     // 界面语言：macOS 的菜单栏在 setup 之前就建好装上（menu.rs），先按设置定下来（Core::open 里会按同一份设置再定一次）
-    captae_core::i18n::apply(&data_paths().map(|p| Settings::load(&p.settings()).language).unwrap_or_default());
+    // 外观也在这时读：主窗口在 setup 之前就建好了（theme.rs）
+    let settings = data_paths().map(|p| Settings::load(&p.settings())).unwrap_or_default();
+    captae_core::i18n::apply(&settings.language);
+    let mut context = tauri::generate_context!();
+    theme::before_build(&mut context, &settings);
     // 播放器的调试开关（只在调试版里有内容，见 player::before_launch）
     player::before_launch();
     let builder = tauri::Builder::default();
@@ -549,6 +556,8 @@ fn main() {
             }
             // 剪贴板提示：复制了视频链接、1 分钟内把 Captae 拿到前面才问（clip_ask.rs）
             clip_ask::start(app.handle().clone(), &paths.data);
+            // 主窗口的背景色：跟随系统时要等窗口建好才知道现在是浅色还是深色（theme.rs）
+            theme::paint(app.handle(), None);
             // 预热外部工具：macOS 第一次运行一个陌生程序要做安全检查（yt-dlp 要 10 秒左右），
             // 启动时在后台先各跑一次，用户第一次下载就不用等
             {
@@ -658,6 +667,10 @@ fn main() {
             if let tauri::WindowEvent::Focused(f) = ev {
                 clip_ask::focus_changed(w.app_handle(), w.label(), *f);
             }
+            // 跟随系统时系统换了外观：主窗口的背景色跟着换（theme.rs）
+            if let (tauri::WindowEvent::ThemeChanged(t), "main") = (ev, w.label()) {
+                theme::paint(w.app_handle(), Some(*t));
+            }
             if w.label() == login::WINDOW {
                 login::on_window_event(w, ev);
                 return;
@@ -675,7 +688,7 @@ fn main() {
             }
         })
         .invoke_handler(invoke_handler())
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Captae 启动失败")
         .run(|app, ev| {
             // ⌘Q（菜单里的「退出」）走的是 NSApp terminate：主窗口来不及收到 Destroyed，进程就结束了。

@@ -1,0 +1,100 @@
+//! 外观（设置 › 通用 › 外观）：跟随系统 / 浅色 / 深色，存在 settings.json 的 `theme`（空 = 跟随系统）。
+//!
+//! 页面的颜色由页面自己换（apps/desktop/src/lib/theme.ts）。这里管页面以外的两样：
+//! - 窗口的外观（`set_theme`）：标题栏、菜单、选文件的面板、登录窗口里网站看到的 `prefers-color-scheme` 都跟着它。macOS、Linux 上是整个程序一起换，Windows 上按窗口；
+//! - 主窗口的背景色：要和页面的 `--side` 一样。macOS 上播放器的画面挂着时页面不画底、露出来的就是它（player.css 的 `[data-under]`），打开窗口、拉大窗口那一瞬看到的也是它。
+
+use captae_core::Settings;
+use tauri::utils::config::Color as ConfigColor;
+use tauri::window::Color;
+use tauri::{AppHandle, Manager, Theme};
+
+/// theme.css 的 `--side`（浅色、深色），改一边要改另一边。浅色的和 tauri.conf.json 的 backgroundColor 也一样
+const SIDE_LIGHT: (u8, u8, u8) = (235, 235, 235);
+const SIDE_DARK: (u8, u8, u8) = (20, 20, 21);
+/// 登录窗口的底：theme.css 的 `--win`
+const WIN_LIGHT: (u8, u8, u8) = (246, 246, 246);
+const WIN_DARK: (u8, u8, u8) = (28, 28, 30);
+
+/// 设置里选的；跟随系统（空、不认得的值）是 None
+pub fn picked(s: &Settings) -> Option<Theme> {
+    match s.theme.as_str() {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    }
+}
+
+fn pick(t: Theme, light: (u8, u8, u8), dark: (u8, u8, u8)) -> (u8, u8, u8) {
+    if t == Theme::Dark {
+        dark
+    } else {
+        light
+    }
+}
+
+/// 主窗口建起来以前：把外观写进它的配置，页面第一次画就是对的
+pub fn before_build<R: tauri::Runtime>(ctx: &mut tauri::Context<R>, s: &Settings) {
+    let Some(t) = picked(s) else { return };
+    let (r, g, b) = pick(t, SIDE_LIGHT, SIDE_DARK);
+    for w in &mut ctx.config_mut().app.windows {
+        w.theme = Some(t);
+        w.background_color = Some(ConfigColor(r, g, b, 255));
+    }
+}
+
+/// 设置里改了外观
+pub fn apply(app: &AppHandle, s: &Settings) {
+    let t = picked(s);
+    for w in app.windows().values() {
+        if let Err(e) = w.set_theme(t) {
+            tracing::warn!("没能换窗口的外观：{e}");
+        }
+    }
+    paint(app, t);
+}
+
+/// 主窗口的背景色跟上现在的外观。`t` 为空时问窗口（跟随系统：打开时、系统换了外观时）
+pub fn paint(app: &AppHandle, t: Option<Theme>) {
+    let Some(w) = app.get_window("main") else { return };
+    let t = t.or_else(|| w.theme().ok()).unwrap_or(Theme::Light);
+    let (r, g, b) = pick(t, SIDE_LIGHT, SIDE_DARK);
+    #[cfg(target_os = "macos")]
+    if crate::player::keep_window_bg(app, (r, g, b)) {
+        return;
+    }
+    let _ = w.set_background_color(Some(Color(r, g, b, 255)));
+}
+
+/// 登录窗口的底色（和主窗口现在的外观一样）
+pub fn login_background(app: &AppHandle) -> Color {
+    let t = app.get_window("main").and_then(|w| w.theme().ok()).unwrap_or(Theme::Light);
+    let (r, g, b) = pick(t, WIN_LIGHT, WIN_DARK);
+    Color(r, g, b, 255)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 窗口的背景色和页面的 `--side`、`--win` 对得上（深色那一段在 `:root[data-theme="dark"]` 里）
+    #[test]
+    fn colors_match_css() {
+        let css = include_str!("../../src/theme.css");
+        let (light, dark) = css.split_once(":root[data-theme=\"dark\"] {").expect("theme.css 里没有深色那一段");
+        let hex = |(r, g, b): (u8, u8, u8)| format!("#{r:02x}{g:02x}{b:02x}");
+        for (part, side, win) in [(light, SIDE_LIGHT, WIN_LIGHT), (dark, SIDE_DARK, WIN_DARK)] {
+            assert!(part.contains(&format!("--side: {};", hex(side))));
+            assert!(part.contains(&format!("--win: {};", hex(win))));
+        }
+    }
+
+    #[test]
+    fn picked_from_settings() {
+        let of = |v: &str| picked(&Settings { theme: v.into(), ..Default::default() });
+        assert_eq!(of(""), None);
+        assert_eq!(of("dark"), Some(Theme::Dark));
+        assert_eq!(of("light"), Some(Theme::Light));
+        assert_eq!(of("blue"), None);
+    }
+}

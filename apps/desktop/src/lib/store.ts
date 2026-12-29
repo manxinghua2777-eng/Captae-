@@ -7,6 +7,7 @@ import type { AddRequest, AppUpdateStatus, Boot, CallRecord, CaptaeEvent, Catego
 import { notify } from "./notify";
 import { reconcileTasks } from "./reconcile";
 import { WEB } from "@/web/env";
+import { applyTheme, parseTheme } from "./theme";
 
 export type AppState = {
   /** 外部工具（yt-dlp、ffmpeg、aria2、语音识别……）装没装、什么版本；null = 还没查 */
@@ -149,6 +150,7 @@ function apply(ev: CaptaeEvent) {
     case "settings":
       setState({ settings: ev.settings });
       switchLang(effectiveLang(ev.settings));
+      if (!WEB) applyTheme(parseTheme(ev.settings.theme));
       break;
     case "sniffed":
       setState((s) => ({ sniffed: [ev.item, ...s.sniffed.filter((x) => x.url !== ev.item.url)].slice(0, 50) }));
@@ -245,6 +247,8 @@ export async function boot() {
     const l = WEB ? effectiveLang(b.settings) : (parseLang(b.lang) ?? effectiveLang(b.settings));
     await loadAndSetLang(l).catch((e) => console.error(e));
     state = { ...state, lang: l };
+    // 网页版的外观是这个浏览器自己的（main.tsx 已经定好），不看服务器的设置
+    if (!WEB) applyTheme(parseTheme(b.settings.theme));
     const jobs: Record<number, Job> = {};
     for (const j of b.jobs) jobs[j.id] = j;
     setState(
@@ -348,6 +352,7 @@ export function loadDeps(): Promise<void> {
 export function setSettings(patch: Partial<Settings>): Promise<void> {
   if (state.settings) setState({ settings: { ...state.settings, ...patch } as Settings }, true);
   if (patch.language !== undefined) switchLang(effectiveLang(state.settings));
+  if (patch.theme !== undefined && !WEB) applyTheme(parseTheme(patch.theme));
   return invoke<Settings>("set_settings", { patch })
     .then((s) => setState({ settings: s }, true))
     .catch((e) => void notify(t("设置没有保存"), errText(e)));

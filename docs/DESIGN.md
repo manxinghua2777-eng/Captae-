@@ -1776,6 +1776,20 @@ assets/               字体（Geist）、上手引导的剧照、站点图标
 **已知的**：关键帧很稀的 MPEG-TS（实测的样片 12 秒里只有两个关键帧），**精确**跳转以后画面那一路解不出帧（mpv 日志里是 h264 缺参考帧），位置报的是声音的；
 这时逐帧前进位置不动、后退一步走 0.2 秒，播放和跳转本身正常。同一个文件从头逐帧、按关键帧跳了以后逐帧都正好一帧；Homebrew 的 libmpv 也一样，是 FFmpeg 的 TS 解封装跳转不准那头的事。关键帧间隔 1 秒的 TS 正常。
 
+### 9.5 外观：跟随系统、浅色、深色（`lib/theme.ts`、`src-tauri/src/theme.rs`，2026-12-29）
+
+颜色和写法的规矩在 `docs/design/README.md` 第 2 节「深色」，这里写怎么接上的。
+
+- **页面**：`lib/theme.ts` 把 `<html>` 的 `data-theme` 设成 `light` 或 `dark`，theme.css 按它换一套变量；affectUI 组件自己也认这个属性。跟随系统时听 `prefers-color-scheme` 的变化。
+  换的那一下给 `<html>` 加 60 毫秒的 `data-theme-snap`，关掉所有过渡，不然各处颜色按各自的时长变，看着是花的。
+  没用 CSS 的 `light-dark()` 和 `color-mix()`：macOS 12.3 的 WKWebView 不认。
+- **存在哪**：桌面端是 `settings.json` 的 `theme`（`light` / `dark`，空的是跟随系统，老设置文件没有这一项也是跟随系统）。网页版每个浏览器自己记（localStorage），不写进服务器的设置。
+  插件的三个页面没有开关，跟着系统。
+- **窗口**：页面以外的由 `theme.rs` 管。建主窗口以前先读设置，把窗口的外观和背景色写进配置，打开时不会先闪一下白的；在设置里改了，标题栏、系统菜单、选文件的面板跟着换；跟随系统时收到 `ThemeChanged` 重画背景色。
+  主窗口的背景色要等于 `--side`：macOS 上播放器的画面挂着时页面不画底（9.4），露出来的就是它；全屏放着时底色临时是黑的，这时换外观只记下新的颜色，出全屏再换上（`cap_player_set_saved_bg`）。登录窗口的底色和外观也从这里来，里面的网站看到的 `prefers-color-scheme` 跟着 Captae。
+- **第一次画**：`index.html` 和插件的三个 html 里有一小段内联样式，系统是深色时先铺深色，脚本跑起来以后由 `data-theme` 接手。
+- **演示构建**：默认浅色（截图和以前一样），加 `&theme=dark` 或 `&theme=system` 看深色。
+
 ## 10. 动效
 
 规矩和数值在 `docs/MOTION.md`（代码注释里的「配方 a」「配方 c5」指它的小节）。数值来自 Emil Kowalski《Animations on the Web》课程的曲线和时长，加上对几款参考应用录屏的逐帧实测；

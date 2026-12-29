@@ -145,6 +145,8 @@ export type Settings = {
   cookiesFromBrowser?: string;
   /** 界面语言：空 = 跟随系统；zh-CN / en / zh-TW / ja / ko / es / fr / de（i18n/index.ts 的 LANGS） */
   language?: string;
+  /** 外观：空 = 跟随系统；light / dark。网页版不用它（lib/theme.ts） */
+  theme?: string;
   /** M4 加入 Apple Music（只在 Mac 版桌面端）：形式是只要音频还是音乐视频，默认 audio；弹窗里改了也改这里，插件和 AI 助手也用它（PLAN 2.8） */
   musicForm?: MusicForm;
   /** 加入 Apple Music：用 Shazam 认歌，默认开；关掉以后只按视频标题搜 */
