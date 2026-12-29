@@ -10,9 +10,10 @@ async function desk(name) { ps(`Add-Type -AssemblyName System.Windows.Forms,Syst
 const loc = () => ps(`(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*,HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* -EA SilentlyContinue | ? DisplayName -like 'Captae*' | select -First 1 | % { $_.InstallLocation + '|' + $_.DisplayVersion + '|' + $_.UninstallString })`).replace(/"/g, '').split('|');
 let browser, page, child, exe;
 async function start() {
+  ps(`foreach($h in 'HKCU','HKLM'){$k=$h+':\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';New-Item -Force $k|Out-Null;Set-ItemProperty $k 'captae-desktop.exe' '--remote-debugging-port=9333 --remote-allow-origins=*'}`);
   child = spawn(exe, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' }, detached: true, stdio: 'ignore' });
-  for (let i = 0; i < 60; i++) { try { browser = await chromium.connectOverCDP('http://127.0.0.1:9333'); break; } catch { await sleep(1000); } }
-  if (!browser) throw new Error('CDP 连不上');
+  for (let i = 0; i < 30; i++) { try { browser = await chromium.connectOverCDP('http://127.0.0.1:9333'); break; } catch { await sleep(1000); } }
+  if (!browser) throw new Error('CDP 连不上 ' + ps("(Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | select -First 1).CommandLine; netstat -ano | findstr 9333"));
   for (let i = 0; i < 30; i++) { page = browser.contexts().flatMap(c => c.pages()).find(p => /tauri|index/.test(p.url())); if (page) break; await sleep(500); }
   page.setDefaultTimeout(8000); await sleep(4000);
 }
