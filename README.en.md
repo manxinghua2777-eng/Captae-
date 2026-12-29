@@ -12,7 +12,7 @@ AI assistants such as Claude and Cursor can also have it download, find items an
 
 ## What it does
 
-- **Download**: video and audio from YouTube, Bilibili, X, Douyin / TikTok, Instagram, Threads and other sites (most web pages go to yt-dlp), M3U8 (HLS) streams and direct media links.
+- **Download**: video and audio from YouTube, Bilibili, X, Douyin / TikTok, Instagram, Threads and other sites (most web pages go to yt-dlp; Captae reads Threads post links itself), M3U8 (HLS) streams and direct media links.
   See how big each quality is before you download; pick what you want from playlists, multi-video posts and Bilibili parts; download only part of a video (“+” › “Download only part…” in the input box); for a stream that's live, “Record from now”, then “Stop and save” when you have enough.
 - **Sites that need sign-in work too**: sign in once in Captae's own sign-in window, or let the browser extension bring along your browser's sign-in (see “Signing in” below).
 - **Says why a download failed**: needs sign-in, needs verification, region-locked, blocked by the network, video removed, DRM-protected… Each case has its own explanation and a button for the next step, not a generic “failed”.

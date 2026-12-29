@@ -162,6 +162,19 @@ pub static SITES: &[Site] = &[
         featured: false,
         logout_also: &[],
     },
+    Site {
+        id: "threads",
+        name: "Threads",
+        // threads.net 会跳到 threads.com，登录后的 cookie 种在 .threads.com 上：两个域名算一个网站，
+        // 不然从 threads.net 的链接去登录，记下来的那一份里是空的
+        domains: &["threads.com", "threads.net"],
+        login_cookies: &["sessionid"],
+        login_url: "https://www.threads.com/login",
+        gain: crate::tr_key!("受限的帖子要登录才能下"),
+        // 公开的帖子不登录就能下，设置里不默认列出来
+        featured: false,
+        logout_also: &[],
+    },
     // 腾讯元宝：微信视频号的分享链接借它来解析（channels.rs，2026-11-30）。登录状态是 hy_token
     Site {
         id: "yuanbao",
@@ -1146,6 +1159,11 @@ mod tests {
         assert!(!yes("xiaohongshu", ck("web_session", "030037ac00", ".rednote.com")));
         assert!(!yes("xiaohongshu", ck("web_session", "030037ac00", ".xiaohongshu.com")));
         assert_eq!(site_key("https://www.rednote.com/explore/6b0336bd000000001b01ff7f").as_deref(), Some("xiaohongshu"));
+        // Threads：threads.net 会跳到 threads.com，两个域名是同一个网站
+        assert!(yes("threads", ck("sessionid", "abc", ".threads.com")));
+        assert!(!yes("threads", ck("csrftoken", "abc", ".threads.com")));
+        assert_eq!(site_key("https://www.threads.net/@nasa/post/Df-IxZ8AgOO").as_deref(), Some("threads"));
+        assert_eq!(site_key("https://www.threads.com/@nasa/post/Df-IxZ8AgOO").as_deref(), Some("threads"));
         // 过期、空值的不算
         let mut old = ck("SESSDATA", "abc", ".bilibili.com");
         old.expires = Some(now - 1);
