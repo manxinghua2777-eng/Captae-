@@ -53,9 +53,10 @@ export function readArticle(doc = document, loc = location) {
 function snowflakeDate(path) {
   const id = (path.match(/\/(?:status|article)\/(\d{15,})/) || [])[1];
   if (!id) return '';
-  const ms = Number(BigInt(id) >> 22n) + 1288834974657;
-  return new Date(ms).toISOString().slice(0, 10);
+  return new Date(snowflake(id)).toISOString().slice(0, 10);
 }
+/** 雪花编号 → 毫秒数；不是雪花编号（太短，2010 年 11 月以前的帖子）是 0 */
+export const snowflake = id => (/^\d{15,}$/.test(id || '') ? Number(BigInt(id) >> 22n) + 1288834974657 : 0);
 
 function canonical(doc, loc) {
   return doc.querySelector('meta[property="og:url"]')?.content || doc.querySelector('link[rel="canonical"]')?.href || loc.href;
@@ -88,15 +89,16 @@ function readGeneric(doc, loc) {
  * 正文是 [dir=auto].whitespace-pre-wrap（旧版 data-testid="tweetText"）；引用的帖子是里面嵌着的 <article>，它自己的正文、图片不能算到外面这条头上。 */
 
 /** 旧版网页正文里的 emoji 是一张图，字在 alt 上（新版是文字） */
-const EMOJI = /\/\/abs(?:-\d)?\.twimg\.com\/emoji\//;
+export const EMOJI = /\/\/abs(?:-\d)?\.twimg\.com\/emoji\//;
 /** 元素里的文字，emoji 图换成字，不算按钮 */
-function plainText(el) {
+export function plainText(el) {
   const c = el.cloneNode(true);
   c.querySelectorAll('button').forEach(b => b.remove());
   c.querySelectorAll('img').forEach(i => { if (EMOJI.test(i.getAttribute('src') || '')) i.replaceWith(i.alt || ''); });
   return c.textContent;
 }
-const own = (a, sel) => { const q = quoteOf(a); return [...a.querySelectorAll(sel)].filter(e => !q || !q.contains(e)); };
+/** 这条帖子自己的元素：引用的帖子里的不算 */
+export const own = (a, sel) => { const q = quoteOf(a); return [...a.querySelectorAll(sel)].filter(e => !q || !q.contains(e)); };
 
 /** 这条帖子自己的正文元素；只有图片、视频的帖子没有 */
 export const postText = a => own(a, '[data-testid="tweetText"], [dir="auto"].whitespace-pre-wrap')[0] || null;

@@ -171,7 +171,8 @@ function photos(a) {
   }
   return [...ids.values()].slice(0, 20);
 }
-function sized(u, name) {
+/** 配图地址换一个尺寸（name），格式不变 */
+export function sized(u, name) {
   try {
     const x = new URL(u);
     if (!x.searchParams.get('format')) {

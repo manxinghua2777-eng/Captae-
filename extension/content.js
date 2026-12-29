@@ -2476,11 +2476,26 @@ svg { display: block; flex: none; }
     }
     return null;
   }
-  /** 读另一种（显示译文时读原文，反之亦然），读完切回去，网页上还是原来的样子 */
-  async function otherText(art, id) {
-    const got = await flipText(art, id);
-    if (got) await flipText(art, id);
-    return got;
+  /** 网页上的这条帖子。展开、切换译文以后帖子元素可能被 X 重新画过：每次按编号重新找 */
+  function findPost(art, id) {
+    const a = art.isConnected ? art : [...document.querySelectorAll('article')].find(x => postId(x) === id);
+    if (!a) throw new Error(tr('读不到这条帖子'));
+    return a;
+  }
+  /** 折叠的长帖先替用户点「显示更多」，等它展开；8 秒没展开就报错：做出来的是半截，用户看不出来。A 是 lib/article.js，stopped()：用户点了取消 */
+  async function expandPost(A, art, id, stopped) {
+    const b = A.moreButton(findPost(art, id));
+    if (!b) return;
+    b.click();
+    for (let i = 0; i < 160; i++) {
+      await new Promise(r => setTimeout(r, 50));
+      if (stopped()) return;
+      // 旧版网页上点了可能是打开这条帖子：换页的那一会儿找不到，接着等
+      let a = null;
+      try { a = findPost(art, id); } catch { continue; }
+      if (!A.moreButton(a)) return;
+    }
+    throw new Error(tr('读不到这条帖子'));
   }
 
   /** 一条帖子做成图片：右下角一张卡片，预览、换浅色深色、复制、下载 PNG（3 倍，约 2000 像素宽） */
@@ -2489,6 +2504,8 @@ svg { display: block; flex: none; }
     const id = typeof target === 'string' ? target : target ? postId(target) : '';
     const art = typeof target === 'string' ? [...document.querySelectorAll('article')].find(a => postId(a) === id) : target;
     if (!id) return noteCard(tr('没找到帖子'), tr('在帖子上点右键，或者打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
+    // 点的链接指向的帖子不在这一页上（或者只是引用框里的一段）：网页上没有可读的
+    if (!art) return noteCard(tr('这一页上没有这条帖子'), tr('图片是照网页上显示的帖子做的。打开那条帖子，等它显示出来再试。'), { tone: 'warn', ico: 'alert', ms: 6000 });
     // 同一条已经有卡片了：不再开一张
     const had = shots.get(id);
     if (had && had.isConnected && had.dataset.out == null) { focusIfKey(had.querySelector('.cx-b')); return; }
@@ -2498,65 +2515,51 @@ svg { display: block; flex: none; }
     el.append(tb.el, h('div', { class: 'cx-wait' }, spinner(), tr('正在读取帖子…')));
     el._busy = true;
     dockIn(el);
-    let data, xc;
+    let post, xc, readOther, text = 'orig', canTrans = false;
+    const imgs = {}, stopped = () => el.dataset.out != null;
     try {
-      [data, xc] = await Promise.all([send({ t: 'x-post', id }), lib('xcard')]);
+      let A;
+      [A, xc] = await Promise.all([lib('article'), lib('xcard')]);
+      const find = () => findPost(art, id), expand = () => expandPost(A, art, id, stopped);
+      const read = () => { const p = xc.readCard(find()); if (!p) throw new Error(tr('读不到这条帖子')); return p; };
+      // 读另一种（显示译文时读原文，反之亦然），读完切回去，网页上还是原来的样子。没切过去时 null
+      readOther = async () => {
+        if (!await flipText(find(), id)) return null;
+        try { await expand(); return { post: read(), label: pageText(find()).label }; } finally { await flipText(find(), id); }
+      };
+      await expand();
+      if (stopped()) return;
+      post = read();
+      canTrans = !!transBar(find());
+      const shown = pageText(find());
+      if (shown.trans && shown.text) {
+        // 网页上显示的是 X 的译文（Grok 自动翻译）：原文切过去读。读不到原文时只写译文，不给「原文 / 双语」
+        const trans = post.segs, o = await readOther();
+        if (stopped()) return;
+        if (o) post = o.post; else canTrans = false;
+        setTrans(trans, shown.label);
+        text = 'trans';
+      }
+      // 头像、配图由后台取成 data URL，最多 6 路同时
+      const urls = [...new Set(xc.imageUrls(post))];
+      const worker = async () => { for (let u; (u = urls.shift());) imgs[u] = await send({ t: 'fetch-data', url: u }).catch(() => ''); };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      // 网页上没写宽高的（视频封面、旧版网页的图）：量取回来的图
+      await Promise.all([...post.media, ...(post.quote?.media || [])].filter(m => !(m.w && m.h) && imgs[m.url]).map(async m => {
+        const im = new Image();
+        im.src = imgs[m.url];
+        await im.decode().catch(() => {});
+        m.w = im.naturalWidth;
+        m.h = im.naturalHeight;
+      }));
+      if (stopped()) return;
     } catch (e) {
+      if (stopped()) return;
       dockOut(el);
       return problem(e, () => xImage(target));
     }
-    const { post, imgs } = data;
-    // 若接口只返回前 4 张而网页 DOM 里有更多配图（X 最多 20 张），从网页补充未重复的图并取回 data URL。
-    // 只在接口回的就是这条帖子时补（编号对不上时补进来的是别的帖子的图）；按网页上的顺序放，最多 6 路同时取，和后台 xPost 一样
-    if (art && site?.images && String(post.id) === String(id) && post.media.length < 20) {
-      const mid = u => (String(u || '').match(/\/media\/([\w-]+)/) || [])[1] || '';
-      const seen = new Set(post.media.map(m => mid(m.url) || m.url));
-      const extra = site.images(art).list.filter(it => {
-        const k = mid(it.shown) || it.shown;
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      }).slice(0, 20 - post.media.length);
-      if (extra.length) {
-        // 超过 4 张时格子小，取 medium（最长边 1200）就够，消息也小
-        const many = post.media.length + extra.length > 4;
-        const got = new Array(extra.length);
-        let next = 0;
-        const worker = async () => {
-          while (next < extra.length) {
-            const i = next++;
-            const u = many ? extra[i].shown.replace(/([?&]name=)large\b/, '$1medium') : extra[i].shown;
-            const d = await send({ t: 'fetch-data', url: u }).catch(() => '');
-            if (!d) continue;
-            const dim = await new Promise(res => {
-              const im = new Image();
-              im.onload = () => res({ w: im.naturalWidth || 0, h: im.naturalHeight || 0 });
-              im.onerror = () => res({ w: 0, h: 0 });
-              im.src = d;
-            });
-            got[i] = { url: extra[i].shown, d, dim };
-          }
-        };
-        await Promise.all(Array.from({ length: Math.min(6, extra.length) }, worker));
-        for (const g of got) {
-          if (!g) continue;
-          imgs[g.url] = g.d;
-          post.media.push({ kind: 'photo', url: g.url, w: g.dim.w, h: g.dim.h });
-        }
-      }
-    }
-    // 正文：网页上显示着 X 的译文（Grok 自动翻译）时译文从网页上读，原文用接口的；显示着原文时译文等选了「译文」「双语」再去读。
-    // 长帖（超过 280 字）接口只给前一段：从网页上的原文补全（只要纯文字），网页上显示的是译文时先切到原文读完再切回来
-    const have = post.segs.reduce((n, x) => n + x.s.length, 0);
-    const fill = t => { if (post.truncated && t.length > have) post.segs = [{ s: t, link: false }]; };
-    const setTrans = got => { post.trans = { segs: xc.textSegs(got.text, post.segs), label: got.label }; };
-    const shown = art ? pageText(art) : { text: '', trans: false };
-    let text = 'orig', canTrans = !!(art && transBar(art));
-    if (shown.trans && shown.text) {
-      if (post.truncated) { const o = await otherText(art, id); if (o && !o.trans) fill(o.text); }
-      setTrans(shown);
-      text = 'trans';
-    } else if (shown.text) fill(shown.text);
+    // 译文里原文中蓝色的那些照样标蓝
+    function setTrans(segs, label) { post.trans = { segs: xc.textSegs(segs.map(x => x.s).join(''), [...post.segs, ...segs]), label }; }
     let theme = (S.xtheme === 'light' || S.xtheme === 'dark') ? S.xtheme : (pageDark() ? 'dark' : 'light'), orig = !!S.xorig, png = null, seq = 0, url = '', cp = null;
     const prev = h('div', { class: 'cx-shot-prev' });
     const render = async () => {
@@ -2607,10 +2610,10 @@ svg { display: block; flex: none; }
         if (text === k || tseg.dataset.busy) return;
         if (k !== 'orig' && !post.trans) {
           tseg.dataset.busy = '1';
-          const got = await otherText(art, id).catch(() => null);
+          const got = await readOther().catch(() => null);
           delete tseg.dataset.busy;
-          if (!got || !got.trans) return noteCard(tr('没读到 X 的译文'), tr('在 X 的这条帖子上点「显示翻译」，等译文出来再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
-          setTrans(got);
+          if (!got || !got.label) return noteCard(tr('没读到 X 的译文'), tr('在 X 的这条帖子上点「显示翻译」，等译文出来再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
+          setTrans(got.post.segs, got.label);
         }
         text = k;
         mark();
@@ -2682,27 +2685,7 @@ svg { display: block; flex: none; }
   /** 帖子的正文等 → {md, images}。折叠的长帖先展开；网页上显示着译文时，切到原文读完再切回来，译文和原文都存。
    *  stopped()：用户点了取消，不再等、不再点，返回 null；已经切到原文的照样切回来 */
   async function postBody(A, art, id, url, stopped) {
-    // 展开、切换以后帖子元素可能被 X 重新画过：每次按编号重新找
-    const find = () => {
-      const a = art.isConnected ? art : [...document.querySelectorAll('article')].find(x => postId(x) === id);
-      if (!a) throw new Error(tr('读不到这条帖子'));
-      return a;
-    };
-    const expand = async () => {
-      const b = A.moreButton(find());
-      if (!b) return;
-      b.click();
-      for (let i = 0; i < 160; i++) {
-        await new Promise(r => setTimeout(r, 50));
-        if (stopped()) return;
-        // 旧版网页上点了可能是打开这条帖子：换页的那一会儿找不到，接着等
-        let a = null;
-        try { a = find(); } catch { continue; }
-        if (!A.moreButton(a)) return;
-      }
-      // 没展开就不存：存下来的是半截，用户看不出来
-      throw new Error(tr('读不到这条帖子'));
-    };
+    const find = () => findPost(art, id), expand = () => expandPost(A, art, id, stopped);
     await expand();
     if (stopped()) return null;
     const photos = a => (site?.images ? site.images(a).list.map(x => x.shown) : []);

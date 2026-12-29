@@ -1239,3 +1239,141 @@ test('Threads 图片帖：每张取最大的一档，头像不算；文件名是
   assert.equal(threads.imageMeta(thPost({ kinds: 'i', text: '' }), thHome).title, '@some.one AAAAA1');
   assert.equal(threads.note(box, thHome).match('AAAAA1'), true);
 });
+
+/* ---- X 帖子做成图片：从网页上读（2026-12-29）。HTML 照没登录时真网页的样子抄的，去掉了样式用的类名 ---- */
+const xcard = await import('../extension/lib/xcard.js');
+/** 一段 HTML → 够 xcard.js、article.js、x.js 用的假 DOM。选择器认 标签、.类名、[属性]（= *= ^= $=）、后代、逗号 */
+function dom(html) {
+  const unesc = s => s.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const parts = s => s.match(/(?:\[[^\]]*\]|[^,\[])+/g).map(x => x.trim());
+  const one = (s, n) => {
+    const m = s.match(/^([\w-]*)((?:\.[\w-]+|\[[^\]]+\])*)$/);
+    if (m[1] && m[1].toUpperCase() !== n.tagName.toUpperCase()) return false;
+    return (m[2].match(/\.[\w-]+|\[[^\]]+\]/g) || []).every(c => {
+      if (c[0] === '.') return (n.attrs.class || '').split(' ').includes(c.slice(1));
+      const [, k, op, v] = c.match(/^\[([\w-]+)(?:([*^$]?=)"?([^"]*)"?)?\]$/), x = n.attrs[k];
+      return x != null && (!op || (op === '=' ? x === v : op === '*=' ? x.includes(v) : op === '^=' ? x.startsWith(v) : x.endsWith(v)));
+    });
+  };
+  const hit = (sel, n) => parts(sel).some(s => {
+    const ps = s.match(/(?:\[[^\]]*\]|[^\s\[])+/g);
+    if (!one(ps.pop(), n)) return false;
+    for (let p = n.parentElement; ps.length; p = p.parentElement) { if (!p) return false; if (one(ps[ps.length - 1], p)) ps.pop(); }
+    return true;
+  });
+  class Node {
+    constructor(tag, attrs) { Object.assign(this, { nodeType: 1, tagName: /^(svg|use|g|lineargradient)$/i.test(tag) ? tag : tag.toUpperCase(), attrs, childNodes: [], parentElement: null }); }
+    get children() { return this.childNodes.filter(c => c.nodeType === 1); }
+    get textContent() { return this.childNodes.map(c => (c.nodeType === 3 ? c.nodeValue : c.textContent)).join(''); }
+    get innerHTML() { return JSON.stringify(this.childNodes, (k, v) => (k === 'parentElement' ? undefined : v)); }
+    get src() { return this.attrs.src || ''; }
+    get alt() { return this.attrs.alt || ''; }
+    get lang() { return this.attrs.lang || ''; }
+    get poster() { return this.attrs.poster || ''; }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    all() { return this.children.flatMap(c => [c, ...c.all()]); }
+    querySelectorAll(s) { return this.all().filter(n => hit(s, n)); }
+    querySelector(s) { return this.querySelectorAll(s)[0] || null; }
+    closest(s) { for (let n = this; n; n = n.parentElement) if (hit(s, n)) return n; return null; }
+    contains(n) { for (; n; n = n.parentElement) if (n === this) return true; return false; }
+    put(c) { c.parentElement = this; this.childNodes.push(c); return c; }
+    cloneNode() { const n = new Node(this.tagName, this.attrs); for (const c of this.childNodes) n.put(c.nodeType === 3 ? { ...c } : c.cloneNode()); return n; }
+    swap(...by) { const l = this.parentElement.childNodes; l.splice(l.indexOf(this), 1, ...by); }
+    remove() { this.swap(); }
+    replaceWith(s) { this.swap({ nodeType: 3, nodeValue: s }); }
+  }
+  const root = new Node('body', {});
+  let at = root;
+  for (const [, close, tag, attrs, text] of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*>|([^<]+)/g)) {
+    if (text != null) at.put({ nodeType: 3, nodeValue: unesc(text) });
+    else if (close) at = at.parentElement;
+    else {
+      const n = at.put(new Node(tag, Object.fromEntries([...attrs.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, unesc(v || '')]))));
+      if (!/^(img|br)$/i.test(tag)) at = n;
+    }
+  }
+  return root;
+}
+const XHOME = { pathname: '/home' };
+const xName = (user, name, badge = 'premium', shape = 'full', size = 'normal') => `
+  <div class="x-avatar rounded-${shape}"><img alt="@${user}" src="https://pbs.twimg.com/profile_images/1/${user}_${size}.jpg"></div>
+  <div><span><a href="/${user}"><div dir="auto">${name}</div></a>${badge ? `<div><svg><use href="#icon-verified-${badge}-color"></use></svg><img alt="Org" src="https://pbs.twimg.com/profile_images/9/org_normal.jpg"></div>` : ''}</span>
+  <span><a href="/${user}"><span dir="ltr">@${user}</span></a></span></div>`;
+const xText = (runs, lang = 'en') => `<div dir="auto" class="whitespace-pre-wrap" lang="${lang}"><span>${runs}</span></div>`;
+const xBar = (reply, like) => `<div role="group"><div data-engagement-action="reply"><button aria-label="${reply}"></button></div><div data-engagement-action="like"><button aria-label="${like}"><span>1.9万</span></button></div></div>`;
+const xPhoto = (id, post, n) => `<div><img width="1818" height="1212" alt="图像" src="https://pbs.twimg.com/media/${id}?format=png&amp;name=small"><a href="${post}/photo/${n}"><span>查看媒体</span></a></div>`;
+const xCardOf = (html, l = XHOME) => xcard.readCard(dom(html).querySelector('article'), l);
+
+test('X 帖子做成图片：从新版网页上读出卡片要的数据；引用的帖子的正文、图片、作者不算到外面这条头上', () => {
+  const me = '/NASA/status/2137605016827400599';
+  const p = xCardOf(`<article>${xName('NASA', 'NASA 🚀', 'government', '[10%]')}<a href="${me}">9小时</a>
+    ${xText(`<span>Rolling out at </span><span><a href="/NASAKennedy">@NASAKennedy</a></span><span>\n\nLatest: </span><span><a href="https://t.co/x" title="https://www.nasa.gov/blogs/missions/">nasa.gov/blogs/missi…</a></span>`)}
+    ${xPhoto('AAA', me, 1)}${xPhoto('BBB', me, 2)}
+    <div role="link"><a href="/claudeai/status/2135097185549070631"></a><article>${xName('claudeai', 'Claude', 'premium', 'full', 'mini')}
+      <div dir="auto" class="whitespace-pre-wrap" lang="en"><span>Quoted </span><span><span>#Tesla</span></span></div>
+      <div><video poster="https://pbs.twimg.com/media/VVV?format=jpg&amp;name=medium"></video><img alt="视频缩略图" src="https://pbs.twimg.com/media/VVV?format=jpg&amp;name=medium"></div></article></div>
+    ${xBar('1054 条回复。回复', '19741 次点赞。点赞')}</article>`);
+  const { quote, ...own } = p;
+  assert.deepEqual(own, {
+    id: '2137605016827400599', url: 'https://x.com' + me, name: 'NASA 🚀', handle: 'NASA', verified: 'gray', square: true,
+    avatar: 'https://pbs.twimg.com/profile_images/1/NASA_400x400.jpg', created: '2026-12-28T17:42:05.449Z',
+    segs: [{ s: 'Rolling out at ', link: false }, { s: '@NASAKennedy', link: true }, { s: '\n\nLatest: ', link: false }, { s: 'nasa.gov/blogs/missi…', link: true }],
+    truncated: false,
+    media: ['AAA', 'BBB'].map(id => ({ kind: 'photo', url: `https://pbs.twimg.com/media/${id}?format=png&name=large`, w: 1818, h: 1212 })),
+    linkCard: null, likes: 19741, replies: 1054,
+  });
+  assert.equal(quote.id, '2135097185549070631');
+  assert.deepEqual([quote.name, quote.handle, quote.verified, quote.square, quote.avatar], ['Claude', 'claudeai', 'blue', false, 'https://pbs.twimg.com/profile_images/1/claudeai_400x400.jpg']);
+  assert.deepEqual(quote.segs, [{ s: 'Quoted ', link: false }, { s: '#Tesla', link: true }]);
+  // 视频封面也是 /media/ 的图时只算一个视频
+  assert.deepEqual(quote.media.map(m => m.kind), ['video']);
+  assert.equal(quote.truncated, false);
+  assert.equal(xcard.imageUrls(p).length, 5);
+
+  // 自己没有正文、图片：不拿引用的顶上
+  const bare = xCardOf(`<article>${xName('a', 'A', '')}<a href="/a/status/2137605016827400599">1</a><div role="link"><a href="/b/status/2135097185549070631"></a><article>${xName('b', 'B')}${xText('<span>quoted</span>')}${xPhoto('QQQ', '/b/status/2135097185549070631', 1)}</article></div>${xBar('回复', '1.9K likes')}</article>`);
+  assert.deepEqual([bare.segs, bare.media, bare.verified, bare.quote.media.length], [[], [], '', 1]);
+  // 没有数字、只有缩写：0，不画
+  assert.deepEqual([bare.replies, bare.likes], [0, 0]);
+  // 什么也没有（删掉的、被限制的）：null
+  assert.equal(xCardOf(`<article>${xName('a', 'A')}<a href="/a/status/2137605016827400599">1</a></article>`), null);
+});
+
+test('X 帖子做成图片：大图、小图链接卡片，长文卡片；5 张以上的图取小一档；折叠的长帖认得出', () => {
+  const post = (inner, text = xText('<span>hi</span>')) => xCardOf(`<article>${xName('vercel', 'Vercel', 'business')}<a href="/vercel/status/2133313310997033451">1</a>${text}${inner}${xBar('1,234 Replies. Reply', '1.234 „Gefällt mir“-Angaben')}</article>`);
+  const large = post('<div><a href="https://t.co/m"><div><img src="https://pbs.twimg.com/card_img/2/M?format=png&amp;name=medium"></div><div><div><div dir="auto">Node.js 30</div></div></div></a><a href="https://t.co/m"><div>自 vercel.com</div></a></div>');
+  assert.deepEqual(large.linkCard, { title: 'Node.js 30', desc: '', domain: 'vercel.com', img: 'https://pbs.twimg.com/card_img/2/M?format=png&name=medium' });
+  assert.deepEqual([large.verified, large.replies, large.likes], ['gold', 1234, 1234]);
+  const small = post('<a href="https://t.co/n"><div><div><svg></svg></div></div><div><div>bbc.co.uk</div><div>Title</div><div>Desc</div></div></a>');
+  assert.deepEqual(small.linkCard, { title: 'Title', desc: 'Desc', domain: 'bbc.co.uk', img: '' });
+  // 正文里的链接不是卡片
+  assert.equal(post('', xText('<span><a href="https://t.co/z">a.com</a></span>')).linkCard, null);
+  const art = post('<a href="/vercel/status/2133313310997033451"><div><img src="https://pbs.twimg.com/media/COVER?format=jpg&amp;name=medium"></div><div dir="auto" class="font-article">长文标题</div><div dir="auto" class="font-article">开头</div></a>', '');
+  assert.deepEqual([art.linkCard.title, art.linkCard.img, art.media], ['长文标题', 'https://pbs.twimg.com/media/COVER?format=jpg&name=large', []]);
+
+  const many = post([1, 2, 3, 4, 5].map(n => xPhoto('P' + n, '/vercel/status/2133313310997033451', n)).join(''));
+  assert.ok(many.media.length === 5 && many.media.every(m => m.url.endsWith('name=medium')));
+  const folded = post('', '<div dir="auto" class="whitespace-pre-wrap" lang="en"><span>前一段 </span><button>显示更多</button></div>');
+  assert.deepEqual([folded.truncated, folded.segs], [true, [{ s: '前一段', link: false }]], '按钮上的字不算正文');
+  // 引用框里只有长帖的前一段：末尾加省略号
+  const cut = post(`<div role="link"><a href="/b/status/2135097185549070631"></a><article>${xName('b', 'B')}${xText(`<span>${'字'.repeat(130)}</span>`, 'zh')}</article></div>`);
+  assert.ok(cut.quote.truncated && cut.quote.segs.map(s => s.s).join('').endsWith('字…'));
+});
+
+test('X 帖子做成图片：旧版网页（data-testid）', t => {
+  const was = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = e => ({ fontSize: e.getAttribute('class') === 'zero' ? '0px' : '15px' });
+  t.after(() => { globalThis.getComputedStyle = was; });
+  const name = (user, nm, badge) => `<div><img alt="" src="https://pbs.twimg.com/profile_images/1/${user}_normal.png"></div><div data-testid="User-Name"><div><span>${nm}</span><img alt="🚀" src="https://abs-0.twimg.com/emoji/v2/svg/1f680.svg"><svg data-testid="icon-verified">${badge}</svg></div><div><span>@${user}</span><span>·</span><a href="/${user}/status/${user === 'alice' ? '20' : '2136000000000000001'}"><time datetime="2006-03-21T20:50:14.000Z">1</time></a></div></div>`;
+  const p = xCardOf(`<article>${name('alice', 'Alice', '<g><linearGradient></linearGradient></g>')}
+    <div data-testid="tweetText" lang="en"><span>Hi </span><img alt="🎄" src="https://abs-0.twimg.com/emoji/v2/svg/1f384.svg"><a href="https://t.co/x"><span class="zero">https://</span>a.com/long<span class="zero">/tail</span><span>…</span></a></div>
+    <a href="/alice/status/20/photo/1"><img alt="Image" src="https://pbs.twimg.com/media/OLD?format=jpg&amp;name=small"></a>
+    <div role="link">${name('bob', 'Bob', '')}<div data-testid="tweetText" lang="en">Quoted</div><img alt="Image" src="https://pbs.twimg.com/media/QQQ?format=jpg&amp;name=small"></div>
+    <div role="group"><button data-testid="reply" aria-label="12 Replies. Reply"></button><button data-testid="unlike" aria-label="3 Likes. Liked"></button></div></article>`);
+  assert.deepEqual([p.id, p.name, p.handle, p.verified, p.replies, p.likes], ['20', 'Alice🚀', 'alice', 'gold', 12, 3]);
+  assert.equal(p.created, '2006-03-21T20:50:14.000Z', '编号不是雪花编号时用网页上的时间');
+  assert.deepEqual(p.segs, [{ s: 'Hi 🎄', link: false }, { s: 'a.com/long…', link: true }]);
+  // 网页上没写宽高：0，content.js 量取回来的图
+  assert.deepEqual(p.media, [{ kind: 'photo', url: 'https://pbs.twimg.com/media/OLD?format=jpg&name=large', w: 0, h: 0 }]);
+  assert.deepEqual([p.quote.handle, p.quote.verified, p.quote.segs[0].s, p.quote.media.length, p.quote.id], ['bob', 'blue', 'Quoted', 1, '2136000000000000001']);
+});
