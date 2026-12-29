@@ -10,6 +10,7 @@ import { fileSrc } from "@/lib/bridge";
 import { clock, since } from "@/lib/format";
 import bilibili from "@/assets/img/bilibili.svg";
 import instagram from "@/assets/img/instagram.svg";
+import threads from "@/assets/img/threads.svg";
 import tiktok from "@/assets/img/tiktok.svg";
 import x from "@/assets/img/x.svg";
 import youtube from "@/assets/img/youtube.svg";
@@ -54,6 +55,7 @@ const SITE: [RegExp, string][] = [
   // plat 是「x」；网址里是 x.com 前面跟着 / 或 .（不能误认 box.com 之类）
   [/^x$|(^|[/.])x\.com|twitter/, x],
   [/instagram/, instagram],
+  [/threads/, threads],
 ];
 
 /** 按 plat（youtube、bilibili……）或网址找站点图标，找不到返回空 */

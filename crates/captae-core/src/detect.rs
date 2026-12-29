@@ -37,6 +37,8 @@ const PLAT: &[(&str, &str, Option<&str>)] = &[
     ("x.com", "X", Some("x")),
     ("twitter.com", "X", Some("x")),
     ("instagram.com", "Instagram", Some("instagram")),
+    ("threads.com", "Threads", Some("threads")),
+    ("threads.net", "Threads", Some("threads")),
     ("vimeo.com", "Vimeo", None),
 ];
 

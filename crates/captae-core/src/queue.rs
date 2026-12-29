@@ -2905,6 +2905,7 @@ pub fn site_label(url: &str, page: Option<&str>, extractor: Option<&str>) -> Str
                 "tiktok" => if d.host.contains("douyin") { "抖音" } else { "TikTok" },
                 "x" => "X",
                 "instagram" => "Instagram",
+                "threads" => "Threads",
                 _ => p,
             }
             .to_string();

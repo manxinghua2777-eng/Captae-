@@ -414,5 +414,8 @@
   "这个地址上没有找到 Captae 服务器。检查一下地址，或者在浏览器里先打开它看看": "Aucun serveur Captae trouvé à cette adresse. Vérifiez l’adresse, ou ouvrez-la d’abord dans votre navigateur",
   "这台服务器还没有设好。先在浏览器里打开它，输认领码、设好登录，再回来连接": "Ce serveur n’est pas encore configuré. Ouvrez-le d’abord dans votre navigateur, saisissez le code de revendication, configurez la connexion, puis revenez ici pour le connecter",
   "这一次连接已经过期了，重新点一次「连接」": "Cette tentative de connexion a expiré. Cliquez à nouveau sur « Connecter »",
-  "还没有连接 Captae 服务器": "Aucun serveur Captae n’est encore connecté"
+  "还没有连接 Captae 服务器": "Aucun serveur Captae n’est encore connecté",
+  "交给 Captae，列出全部视频和图片，选好再下": "Captae liste toutes les vidéos et images, vous choisissez ensuite",
+  "这条帖子里的第{k}个（共{n}个）": "Élément {k} sur {n} de cette publication",
+  "这条帖子里有{n}个视频和图片": "{n} vidéos et images dans cette publication"
 }
