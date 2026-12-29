@@ -348,21 +348,33 @@ export function loadDeps(): Promise<void> {
 
 /* ---------------- 常用操作 ---------------- */
 
+/** 正在存的外观：存着几次、后端手里是哪个、有没有哪次没存上 */
+const themeSave = { busy: 0, saved: undefined as Settings["theme"] | undefined, failed: false };
+
 /** 只发改动的字段，后端合并后返回完整设置 */
 export function setSettings(patch: Partial<Settings>): Promise<void> {
-  const theme = state.settings?.theme;
+  const theme = patch.theme !== undefined && !WEB;
+  if (theme && themeSave.busy++ === 0) {
+    themeSave.saved = state.settings?.theme;
+    themeSave.failed = false;
+  }
   if (state.settings) setState({ settings: { ...state.settings, ...patch } as Settings }, true);
   if (patch.language !== undefined) switchLang(effectiveLang(state.settings));
-  if (patch.theme !== undefined && !WEB) applyTheme(parseTheme(patch.theme));
+  if (theme) applyTheme(parseTheme(patch.theme));
   return invoke<Settings>("set_settings", { patch })
-    .then((s) => setState({ settings: s }, true))
+    .then((s) => {
+      if (theme) themeSave.saved = s.theme;
+      setState({ settings: s }, true);
+    })
     .catch((e) => {
-      // 没存上时窗口的外观没换（theme.rs），页面跟着退回去，不然标题栏和页面一深一浅
-      if (patch.theme !== undefined && !WEB) {
-        if (state.settings) setState({ settings: { ...state.settings, theme } as Settings }, true);
-        applyTheme(parseTheme(theme));
-      }
+      if (theme) themeSave.failed = true;
       void notify(t("设置没有保存"), errText(e));
+    })
+    .finally(() => {
+      // 没存上时窗口的外观没换（theme.rs），页面跟着退回去，不然标题栏和页面一深一浅。连着点了几次的，等都有结果了再退
+      if (!theme || --themeSave.busy > 0 || !themeSave.failed) return;
+      if (state.settings) setState({ settings: { ...state.settings, theme: themeSave.saved } as Settings }, true);
+      applyTheme(parseTheme(themeSave.saved));
     });
 }
 
