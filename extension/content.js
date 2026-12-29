@@ -1170,8 +1170,9 @@
     return o;
   }
   function showBox(o, on) {
+    // 已经显示着、但位置上算出来要藏的（轮播翻走过）：翻回来不一定滚动过，这里重新量一次
+    if (on && (o.box.hidden || !o.box.hasAttribute('data-show'))) place();
     if (on && !o.box.hasAttribute('data-show')) {
-      place();
       o.box.toggleAttribute('data-show', true);
       checkGot(o);
       if (!S.intro) showIntro(o);
