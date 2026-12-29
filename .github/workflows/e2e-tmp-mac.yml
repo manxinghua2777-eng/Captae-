@@ -1,0 +1,48 @@
+# 临时：1.1.0 发版前实测用，合并前删掉
+name: e2e-tmp mac
+on:
+  push:
+    branches: [claude/project-thread-09o581]
+    paths: ['.github/workflows/e2e-tmp-mac.yml', '.github/e2e-tmp/mac.mjs', '.github/e2e-tmp/look.c']
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - id: bin
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            target/debug/captae-desktop
+            target/debug/captae
+          key: mac-dbg-${{ hashFiles('Cargo.lock', 'crates/**', 'apps/desktop/src/**', 'apps/desktop/src-tauri/**') }}
+      - if: steps.bin.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.100.1
+      - if: steps.bin.outputs.cache-hit != 'true'
+        run: |
+          (cd apps/desktop && npm ci --no-audit --no-fund >/dev/null && npx vite build | tail -2)
+          cargo build -p captae-desktop -p captae-cli 2>&1 | tail -15
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          W: /tmp/e2e
+          APP: /tmp/e2e/Captae.app
+        run: |
+          mkdir -p $W/shots && cd $W
+          gh release download v1.0.0 -R "$GITHUB_REPOSITORY" -p '*aarch64.dmg' -O old.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint $W/mnt old.dmg >/dev/null && cp -R mnt/Captae.app . && hdiutil detach mnt >/dev/null
+          cp $GITHUB_WORKSPACE/target/debug/captae-desktop $GITHUB_WORKSPACE/target/debug/captae Captae.app/Contents/MacOS/
+          codesign --force --deep -s - Captae.app; xattr -cr Captae.app; ls Captae.app/Contents/MacOS Captae.app/Contents/Frameworks
+          clang -o look $GITHUB_WORKSPACE/.github/e2e-tmp/look.c
+          node $GITHUB_WORKSPACE/.github/e2e-tmp/mac.mjs 2>&1 | tee shots/log.txt
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mac-shots
+          path: /tmp/e2e/shots
