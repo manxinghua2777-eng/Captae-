@@ -350,12 +350,20 @@ export function loadDeps(): Promise<void> {
 
 /** 只发改动的字段，后端合并后返回完整设置 */
 export function setSettings(patch: Partial<Settings>): Promise<void> {
+  const theme = state.settings?.theme;
   if (state.settings) setState({ settings: { ...state.settings, ...patch } as Settings }, true);
   if (patch.language !== undefined) switchLang(effectiveLang(state.settings));
   if (patch.theme !== undefined && !WEB) applyTheme(parseTheme(patch.theme));
   return invoke<Settings>("set_settings", { patch })
     .then((s) => setState({ settings: s }, true))
-    .catch((e) => void notify(t("设置没有保存"), errText(e)));
+    .catch((e) => {
+      // 没存上时窗口的外观没换（theme.rs），页面跟着退回去，不然标题栏和页面一深一浅
+      if (patch.theme !== undefined && !WEB) {
+        if (state.settings) setState({ settings: { ...state.settings, theme } as Settings }, true);
+        applyTheme(parseTheme(theme));
+      }
+      void notify(t("设置没有保存"), errText(e));
+    });
 }
 
 export function setPresets(presets: Preset[]): Promise<void> {

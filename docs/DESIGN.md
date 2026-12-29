@@ -1785,10 +1785,11 @@ assets/               字体（Geist）、上手引导的剧照、站点图标
   没用 CSS 的 `light-dark()` 和 `color-mix()`：macOS 12.3 的 WKWebView 不认。
 - **存在哪**：桌面端是 `settings.json` 的 `theme`（`light` / `dark`，空的是跟随系统，老设置文件没有这一项也是跟随系统）。网页版每个浏览器自己记（localStorage），不写进服务器的设置。
   插件的三个页面没有开关，跟着系统。
-- **窗口**：页面以外的由 `theme.rs` 管。建主窗口以前先读设置，把窗口的外观和背景色写进配置，打开时不会先闪一下白的；在设置里改了，标题栏、系统菜单、选文件的面板跟着换；跟随系统时收到 `ThemeChanged` 重画背景色。
+- **窗口**：页面以外的由 `theme.rs` 管。建主窗口以前先读设置，把窗口的外观和背景色写进配置，打开时不会先闪一下白的；跟随系统时只写背景色，macOS 读 `AppleInterfaceStyle`、Windows 读注册表的 `AppsUseLightTheme`，Linux 等窗口建好再画；在设置里改了，标题栏、系统菜单、选文件的面板跟着换；跟随系统时收到 `ThemeChanged` 重画背景色。
   主窗口的背景色要等于 `--side`：macOS 上播放器的画面挂着时页面不画底（9.4），露出来的就是它；全屏放着时底色临时是黑的，这时换外观只记下新的颜色，出全屏再换上（`cap_player_set_saved_bg`）。登录窗口的底色和外观也从这里来，里面的网站看到的 `prefers-color-scheme` 跟着 Captae。
 - **第一次画**：`index.html` 和插件的三个 html 里有一小段内联样式，系统是深色时先铺深色，脚本跑起来以后由 `data-theme` 接手。
-- **演示构建**：默认浅色（截图和以前一样），加 `&theme=dark` 或 `&theme=system` 看深色。
+  网页版可能选了和系统相反的，构建时另外在 `<head>` 最前面放一个很小的 `assets/theme-boot-*.js`（`vite.web.config.ts`；服务器的内容安全策略不许内联脚本），画第一笔之前就把 `data-theme` 定好。
+- **演示构建**：默认浅色（截图和以前一样），加 `&theme=dark` 看深色，`&theme=system` 跟着系统。
 
 ## 10. 动效
 
