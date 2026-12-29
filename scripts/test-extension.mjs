@@ -119,6 +119,106 @@ test('Instagram 信息流：帖子里的帖子链接都是同一个编号才认�
   assert.equal(ig.owner({ closest: sel => (sel === 'a[href]' ? a : null) }, here).key, 'CCCCC33333');
 });
 
+/* ---- Instagram 图片帖（2026-12-28）：假的多图帖。w 是一张的宽，at 是正在看第几张（从 0 开始），mounted 是网页上现在有的几张 ---- */
+const igFile = n => `https://scontent.cdninstagram.com/v/t51/${n}_n.jpg`;
+function igPost({ code = 'AAAAA11111', kinds = 'iiii', at = 0, mounted = [0, 1], w = 468, article = true, one = false } = {}) {
+  const rect = (left, width) => ({ left, right: left + width, width, height: width, top: 0, bottom: width });
+  const pic = (n, left) => ({ src: igFile(n) + '?stp=dst-jpg_s640', currentSrc: '', closest: () => null, getBoundingClientRect: () => rect(left, w) });
+  const li = (x, width, n) => ({
+    getAttribute: k => (k === 'style' ? `transform: translateX(${x}px);` : null),
+    getBoundingClientRect: () => rect(x - at * w, width),
+    querySelectorAll: sel => (sel === 'img' && n != null ? [pic(n, x - at * w)] : []),
+    querySelector: sel => (sel === 'video' && n != null && kinds[n] === 'v' ? {} : null),
+  });
+  const view = { getBoundingClientRect: () => rect(0, w), parentElement: null };
+  const ul = { parentElement: view, children: [li(kinds.length * w - 1, 1, null), ...mounted.map(k => li(k * w, w, k))] };
+  const links = article ? [{ getAttribute: () => '/nasa/' }, { getAttribute: () => `/nasa/p/${code}/` }] : [{ getAttribute: () => '/nasa/' }];
+  return {
+    localName: article ? 'article' : 'div', getBoundingClientRect: () => rect(0, w),
+    querySelectorAll: sel => (sel === 'ul' ? (one ? [] : [ul]) : sel === 'a[href]' ? links : sel === 'img' ? (one ? [pic(0, 0)] : mounted.map(k => pic(k, (k - at) * w))) : []),
+    querySelector: sel => (sel === 'video' && one && kinds[0] === 'v' ? {} : null),
+  };
+}
+/** 假的接口回应：kinds 里 i 是图片、v 是视频 */
+const igReply = (kinds, from = 0) => {
+  const one = (k, n) => ({ media_type: k === 'v' ? 2 : 1, image_versions2: { candidates: [{ width: 640, height: 640, url: igFile(n + from) + '?w=640' }, { width: 3072, height: 3072, url: igFile(n + from) + '?w=3072' }] } });
+  const all = [...kinds].map(one);
+  return ig.parseMedia({ items: [{ ...(all.length > 1 ? { carousel_media: all } : all[0]), caption: { text: 'The Swan\n Nebula' }, user: { username: 'nasa' } }] });
+};
+const igHome = loc('https://www.instagram.com/');
+
+test('Instagram 图片帖：短编号换成接口的数字编号（2026-12-28 对过真帖子），私密帖子后面多出来的 28 个字符不算', () => {
+  assert.equal(ig.mediaId('DhOfe18DDlr'), '4057318773249292651');
+  assert.equal(ig.mediaId('DhOfe18DDlr' + 'x'.repeat(28)), '4057318773249292651');
+  assert.equal(ig.mediaId('不是编号'), '');
+  assert.equal(ig.mediaId(''), '');
+});
+
+test('Instagram 图片帖：整条帖子的图从接口来，每张取最大的一档；正在看的是第几张从网页上看', async () => {
+  const box = igPost({ kinds: 'iiii', at: 1, mounted: [0, 1, 2] });
+  const got = await ig.images(box, igHome, async code => (assert.equal(code, 'AAAAA11111'), igReply('iiii')));
+  assert.deepEqual(got.list.map(p => p.url), [0, 1, 2, 3].map(n => igFile(n) + '?w=3072'));
+  assert.equal(got.active, 1);
+  assert.equal(got.partial, false);
+  assert.equal(got.title, 'The Swan Nebula');
+  assert.equal(got.author, '@nasa');
+  // 只有一张的帖子没有 <ul>
+  const single = await ig.images(igPost({ kinds: 'i', one: true }), igHome, async () => igReply('i'));
+  assert.deepEqual([single.list.length, single.active, single.partial], [1, 0, false]);
+});
+
+test('Instagram 图片帖：图片和视频混着的只列图片，第几张按帖子里的顺序；翻到视频那张时不当图片帖', async () => {
+  const got = await ig.images(igPost({ kinds: 'ivii', at: 2, mounted: [1, 2, 3] }), igHome, async () => igReply('ivii'));
+  assert.deepEqual(got.list.map(p => p.pos), [0, 2, 3]);
+  assert.equal(got.active, 1, '正在看第 3 张，是列表里的第 2 个');
+  const s = ig.slidesOf(igPost({ kinds: 'ivii', at: 1, mounted: [0, 1, 2] }));
+  assert.equal(s.list[s.active].video, true);
+});
+
+test('Instagram 图片帖：信息流里正看着图片，认得出帖子就下图片；认不出时不放按钮，不拿帖子里的视频顶上', () => {
+  const at = (post, links) => {
+    const art = { ...post, querySelector: sel => (sel === 'video' ? {} : null) };
+    if (links) art.querySelectorAll = sel => (sel === 'a[href]' ? links.map(h => ({ getAttribute: () => h })) : post.querySelectorAll(sel));
+    const box = () => ({ getBoundingClientRect: () => ({ width: 24, height: 24, left: 0, top: 0 }) });
+    const bar = { parentElement: null }, item = { ...box(), parentElement: bar }, btn = { ...box(), parentElement: item };
+    bar.children = [box(), box(), box(), item];
+    item.children = [btn];
+    const svg = { ...box(), getAttribute: () => '分享', closest: sel => (sel === 'article' ? art : btn) };
+    return ig.slots({ querySelectorAll: () => [svg] }, igHome).map(x => [x.image, x.videos.length]);
+  };
+  const two = ['/nasa/p/AAAAA11111/', '/nasa/p/BBBBB22222/'];
+  assert.deepEqual(at(igPost({ kinds: 'iv', at: 0 })), [[true, 0]]);
+  assert.deepEqual(at(igPost({ kinds: 'iv', at: 1 })), [[false, 1]]);
+  assert.deepEqual(at(igPost({ kinds: 'iv', at: 0 }), two), []);
+  assert.deepEqual(at(igPost({ kinds: 'iv', at: 1 }), two), [[false, 1]]);
+});
+
+test('Instagram 图片帖：接口读不到、回的是另一条帖子时，只给网页上已经显示出来的，并标明不全', async () => {
+  for (const read of [async () => null, async () => igReply('iiii', 50)]) {
+    const got = await ig.images(igPost({ kinds: 'iiii', at: 0, mounted: [0, 1] }), igHome, read);
+    assert.deepEqual(got.list.map(p => ig.fileOf(p.url)), ['0_n.jpg', '1_n.jpg']);
+    assert.equal(got.active, 0);
+    assert.equal(got.partial, true);
+  }
+  // 张数齐了也要标：网页上的那一档可能比原图小
+  assert.equal((await ig.images(igPost({ kinds: 'ii', mounted: [0, 1] }), igHome, async () => null)).partial, true);
+});
+
+test('Instagram 图片帖：评论里的动图（cdn.fbsbx.com，300 多像素宽）不当成帖子的图', () => {
+  const gif = { src: 'https://cdn.fbsbx.com/v/giphy.gif', closest: () => null, getBoundingClientRect: () => ({ left: 0, right: 307, width: 307 }) };
+  const col = { querySelectorAll: sel => (sel === 'img' ? [gif] : []), querySelector: () => null };
+  assert.deepEqual(ig.slidesOf(col), { list: [], active: -1 });
+});
+
+test('Instagram 图片帖：帖子页和弹窗没有 <article>，按网址认；网址不是 /p/ 的认不出', () => {
+  const box = igPost({ article: false });
+  assert.equal(ig.note(box, loc('https://www.instagram.com/nasa/p/BBBBB22222/?img_index=2')).key, 'BBBBB22222');
+  assert.equal(ig.note(box, igHome), null);
+  assert.equal(ig.note(box, loc('https://www.instagram.com/reel/BBBBB22222/')), null);
+  assert.equal(ig.note(igPost(), loc('https://www.instagram.com/p/BBBBB22222/')).key, 'AAAAA11111', '信息流的帖子看自己的链接，不看网址');
+  assert.equal(ig.imageMeta(igPost(), igHome).title, '@nasa AAAAA11111');
+});
+
 test('Facebook 信息流：只认帖子头上的链接，评论区里别人贴的 Reel 不算；时间链接还是「#」时认不出', () => {
   const POST = '[aria-posinset], [role=article]';
   const post = { querySelectorAll: () => list };
