@@ -2242,7 +2242,7 @@ svg { display: block; flex: none; }
     for (const [v, o] of overlays) {
       if (covered.has(v) && !(menu && menu.o === o)) { clearTimeout(o.intent); showBox(o, false); continue; }
       const r = v.getBoundingClientRect();
-      const inside = pt.x >= r.left && pt.x <= r.right && pt.y >= r.top && pt.y <= r.bottom;
+      const inside = pt.x >= r.left && pt.x <= r.right && pt.y >= r.top && pt.y <= r.bottom && !clippedAway(v, o, r);
       const keep = (menu && menu.v === v) || (tip && tip.o === o) || o.box.contains(root.activeElement) || o.box.matches(':hover');
       if (keep || (inside && o.box.hasAttribute('data-show'))) showBox(o, true);
       else if (inside) {
