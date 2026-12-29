@@ -654,7 +654,9 @@ async fn sign_in_is_rate_limited_per_source_and_globally() {
     for _ in 0..IP_FAILS {
         let _ = a.password_login("nope nope nope", ip(1), "", false);
     }
-    assert_eq!(a.limiter.check(Gate::Password, ip(1)), Err(60));
+    // 还剩几秒：锁上到这里问，中间可能正好跨过一秒（CI 上碰到过剩 59）
+    let left = a.limiter.check(Gate::Password, ip(1));
+    assert!(matches!(left, Err(55..=60)), "{left:?}");
     a.limiter.advance(61);
     let mut last = None;
     for _ in 0..IP_FAILS {
