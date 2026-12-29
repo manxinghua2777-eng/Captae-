@@ -11,12 +11,19 @@ export type Theme = "system" | "light" | "dark";
 
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let picked: Theme = "system";
+let shown: ((dark: boolean) => void) | undefined;
+
+/** 桌面端：每次定下来显示哪种外观都告诉窗口，窗口的底色跟着页面走（src-tauri/src/theme.rs 的 theme_shown） */
+export const onShown = (f: (dark: boolean) => void) => {
+  shown = f;
+};
 
 export const parseTheme = (v: unknown): Theme => (v === "light" || v === "dark" ? v : "system");
 
 function paint() {
   const next = picked === "system" ? (dark.matches ? "dark" : "light") : picked;
   const root = document.documentElement;
+  shown?.(next === "dark");
   if (root.dataset.theme === next) return;
   // 第一次画之前没有东西要过渡；之后换外观时先把过渡停掉一下，不然带 transition 的控件各自慢慢变色
   const first = !root.dataset.theme;

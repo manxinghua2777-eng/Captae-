@@ -20,7 +20,7 @@ const start = async (rec) => {
   LOG = `${W}/shots/app-${++n}.log`; fs.writeFileSync(LOG, ''); const fd = fs.openSync(LOG, 'a'); let v;
   if (rec) { v = spawn('screencapture', ['-v', '-V', '7', `${S}/${rec}.mov`], { stdio: 'inherit' }); await sleep(1500); }
   child = spawn(BIN + '/captae-desktop', [], { env, stdio: ['ignore', fd, fd] });
-  if (rec) await new Promise(r => { v.on('exit', r); setTimeout(r, 12000); });
+  if (rec) await new Promise(r => { v.on('exit', r); setTimeout(() => { v.kill('SIGKILL'); r(); }, 12000); });
   await sleep(3000); await ev('return 1', 40000);
 };
 const stop = async () => { child.kill('SIGTERM'); await sleep(2500); };

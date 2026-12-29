@@ -5,6 +5,7 @@
 //! - 主窗口的背景色：要和页面的 `--side` 一样。macOS 上播放器的画面挂着时页面不画底、露出来的就是它（player.css 的 `[data-under]`），打开窗口、拉大窗口那一瞬看到的也是它。
 
 use captae_core::Settings;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::utils::config::Color as ConfigColor;
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, Theme};
@@ -79,16 +80,29 @@ pub fn apply(app: &AppHandle, s: &Settings) {
     paint(app, t);
 }
 
+/// 页面现在显示的外观（lib/theme.ts，每次定下来都会说一声），窗口的底色跟着它。
+/// macOS 上只能靠它：tao 收到系统的通知就去问 `NSApp.effectiveAppearance`，这时常常还没换过来，读到旧的就不发 `ThemeChanged`，
+/// 下一次又会把旧的当成新的发出来（1.1.0 发版前在 macOS 26 上测到：深色里打开播放器，窗口边上一圈是浅灰的）
+#[tauri::command]
+pub fn theme_shown(app: AppHandle, dark: bool) {
+    paint(&app, Some(if dark { Theme::Dark } else { Theme::Light }));
+}
+
 /// 系统换了外观（`ThemeChanged`）。设置里选定了浅色或深色的照旧，不跟着变
+#[cfg(not(target_os = "macos"))]
 pub fn system_changed(app: &AppHandle, t: Theme) {
     let picked = app.try_state::<crate::App>().and_then(|a| picked(&a.core.settings()));
     paint(app, picked.or(Some(t)));
 }
 
+/// 最近一次画的是不是深色：登录窗口打开时用（macOS 上问窗口会问到旧的，见 `theme_shown`）
+static DARK: AtomicBool = AtomicBool::new(false);
+
 /// 窗口的背景色跟上现在的外观：主窗口，还有开着的登录窗口。`t` 为空时问窗口（跟随系统：打开时、系统换了外观时）
 pub fn paint(app: &AppHandle, t: Option<Theme>) {
     let Some(w) = app.get_window("main") else { return };
     let t = t.or_else(|| w.theme().ok()).unwrap_or(Theme::Light);
+    DARK.store(t == Theme::Dark, Ordering::Relaxed);
     let (r, g, b) = pick(t, WIN_LIGHT, WIN_DARK);
     if let Some(l) = app.get_window(crate::login::WINDOW) {
         let _ = l.set_background_color(Some(Color(r, g, b, 255)));
@@ -105,8 +119,8 @@ pub fn paint(app: &AppHandle, t: Option<Theme>) {
 }
 
 /// 登录窗口的底色（和主窗口现在的外观一样）
-pub fn login_background(app: &AppHandle) -> Color {
-    let t = app.get_window("main").and_then(|w| w.theme().ok()).unwrap_or(Theme::Light);
+pub fn login_background() -> Color {
+    let t = if DARK.load(Ordering::Relaxed) { Theme::Dark } else { Theme::Light };
     let (r, g, b) = pick(t, WIN_LIGHT, WIN_DARK);
     Color(r, g, b, 255)
 }

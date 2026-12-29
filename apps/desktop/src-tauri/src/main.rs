@@ -675,7 +675,8 @@ fn main() {
             if let tauri::WindowEvent::Focused(f) = ev {
                 clip_ask::focus_changed(w.app_handle(), w.label(), *f);
             }
-            // 跟随系统时系统换了外观：主窗口的背景色跟着换（theme.rs）
+            // 跟随系统时系统换了外观：主窗口的背景色跟着换（theme.rs）。macOS 上不听这个，只听页面的（`theme_shown`）
+            #[cfg(not(target_os = "macos"))]
             if let (tauri::WindowEvent::ThemeChanged(t), "main") = (ev, w.label()) {
                 theme::system_changed(w.app_handle(), *t);
             }
@@ -819,7 +820,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
         f
     }
     let handler = typed(tauri::generate_handler![
-            boot, set_settings, set_presets, preset_check, take_sniffed, library_count, add_job, job_action, set_variant, pause_all, resume_all,
+            boot, set_settings, theme::theme_shown, set_presets, preset_check, take_sniffed, library_count, add_job, job_action, set_variant, pause_all, resume_all,
             reveal, open_path, copy_text, read_clipboard, clip_ask::clip_check, media_server::media_src, choose_save_dir, save_dir_label, window_ctl, library_query, library_tags,
             task_convert, task_subtitle, task_trim, js_log, deps_status, open_url, install_whisper, extension_path, extension_install_help,
             subs_cmds::subs_list, subs_cmds::sub_add, subs_cmds::sub_update, subs_cmds::sub_remove, subs_cmds::sub_check, subs_cmds::sub_item,

@@ -7,7 +7,7 @@ import type { AddRequest, AppUpdateStatus, Boot, CallRecord, CaptaeEvent, Catego
 import { notify } from "./notify";
 import { reconcileTasks } from "./reconcile";
 import { WEB } from "@/web/env";
-import { applyTheme, parseTheme } from "./theme";
+import { applyTheme, onShown, parseTheme } from "./theme";
 
 export type AppState = {
   /** 外部工具（yt-dlp、ffmpeg、aria2、语音识别……）装没装、什么版本；null = 还没查 */
@@ -248,7 +248,10 @@ export async function boot() {
     await loadAndSetLang(l).catch((e) => console.error(e));
     state = { ...state, lang: l };
     // 网页版的外观是这个浏览器自己的（main.tsx 已经定好），不看服务器的设置
-    if (!WEB) applyTheme(parseTheme(b.settings.theme));
+    if (!WEB) {
+      onShown((dark) => void invoke("theme_shown", { dark }).catch(() => undefined));
+      applyTheme(parseTheme(b.settings.theme));
+    }
     const jobs: Record<number, Job> = {};
     for (const j of b.jobs) jobs[j.id] = j;
     setState(

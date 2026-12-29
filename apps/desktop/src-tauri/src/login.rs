@@ -963,7 +963,7 @@ fn show(app: &AppHandle, s: &Session, target: &str) -> R<()> {
         }
         return Ok(());
     }
-    let bg = crate::theme::login_background(app);
+    let bg = crate::theme::login_background();
     #[allow(unused_mut)]
     let mut wb = tauri::window::WindowBuilder::new(app, WINDOW)
         .title(title_of(s))
