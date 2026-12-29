@@ -54,10 +54,23 @@ pub fn apply(app: &AppHandle, s: &Settings) {
     paint(app, t);
 }
 
-/// 主窗口的背景色跟上现在的外观。`t` 为空时问窗口（跟随系统：打开时、系统换了外观时）
+/// 系统换了外观（`ThemeChanged`）。设置里选定了浅色或深色的照旧，不跟着变
+pub fn system_changed(app: &AppHandle, t: Theme) {
+    let picked = app.try_state::<crate::App>().and_then(|a| picked(&a.core.settings()));
+    paint(app, picked.or(Some(t)));
+}
+
+/// 窗口的背景色跟上现在的外观：主窗口，还有开着的登录窗口。`t` 为空时问窗口（跟随系统：打开时、系统换了外观时）
 pub fn paint(app: &AppHandle, t: Option<Theme>) {
     let Some(w) = app.get_window("main") else { return };
     let t = t.or_else(|| w.theme().ok()).unwrap_or(Theme::Light);
+    let (r, g, b) = pick(t, WIN_LIGHT, WIN_DARK);
+    if let Some(l) = app.get_window(crate::login::WINDOW) {
+        let _ = l.set_background_color(Some(Color(r, g, b, 255)));
+    }
+    if let Some(bar) = app.get_webview(crate::login::BAR) {
+        let _ = bar.set_background_color(Some(Color(r, g, b, 255)));
+    }
     let (r, g, b) = pick(t, SIDE_LIGHT, SIDE_DARK);
     #[cfg(target_os = "macos")]
     if crate::player::keep_window_bg(app, (r, g, b)) {

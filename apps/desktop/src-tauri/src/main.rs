@@ -670,7 +670,7 @@ fn main() {
             }
             // 跟随系统时系统换了外观：主窗口的背景色跟着换（theme.rs）
             if let (tauri::WindowEvent::ThemeChanged(t), "main") = (ev, w.label()) {
-                theme::paint(w.app_handle(), Some(*t));
+                theme::system_changed(w.app_handle(), *t);
             }
             if w.label() == login::WINDOW {
                 login::on_window_event(w, ev);
