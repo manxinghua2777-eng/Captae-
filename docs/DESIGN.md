@@ -116,8 +116,9 @@ Opera 另外写 Chrome 的目录，Chrome for Testing 另外写 Chromium 的目�
 - **Threads**（2026-12-29 加，yt-dlp 没有它的提取器）：认 `threads.com`、`threads.net` 的 `/@用户名/post/<短编号>` 和 `/t/<短编号>`，个人主页不认。
   公开的帖子不登录就能读：帖子网页的几段 `<script type="application/json">` 里有整条帖子的数据，样子和 Instagram 的接口一样。请求要像浏览器打开网页
   （`Accept: text/html…` 加 `Sec-Fetch-Mode: navigate`），少一样也回 200，但网页里没有帖子数据。先不带登录状态读，读不到又有登录状态时再带上读一次。
+  设置成从浏览器读登录状态（`--cookies-from-browser`）时只有 yt-dlp 拿得到，这里读不到（和小红书一样）：作者不公开的帖子要在 Captae 里登录 Threads，或者用插件带上登录状态。
   只有图片的读成图集（4.10，每张取最大的一档，就是上传时的尺寸）；一个视频的当视频；几个视频、图片和视频混着的读成列表（每一项带 `item`，选中以后按序号再读），选中的图片按「单张图片」照原样存。
-  视频用网页给的 mp4 直链（h264、带声音），DASH 清单里没有更大的，只拿它的总时长。帖子自己没有图片和视频时，下它嵌的 Instagram 帖子的，再看引用的帖子的。
+  视频用网页给的 mp4 直链（h264，声音在同一个文件里；帖子数据写明没有声音的除外），DASH 清单里没有更大的，只拿它的总时长。帖子自己没有图片和视频时，下它嵌的 Instagram 帖子的，再看引用的帖子的。
   跳到首页 `?error=invalid_post` 报「看不了」，跳到登录页报「要登录」。手机端不收图集，纯图片的帖子照旧报「图片帖」，混着的只列视频。
   真的读一遍：`CAPTAE_TEST_THREADS=1 cargo test -p captae-core threads::tests::real`。
 - **加一个站点**：在 `sites/` 下加一个模块实现 `Site`，登记到 `registry()` 里 yt-dlp 的前面。站点解析编在 Captae 里，版本跟着 Captae（`sites::VERSION`），不单独更新。
