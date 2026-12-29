@@ -59,6 +59,10 @@ pub fn paint(app: &AppHandle, t: Option<Theme>) {
     let Some(w) = app.get_window("main") else { return };
     let t = t.or_else(|| w.theme().ok()).unwrap_or(Theme::Light);
     let (r, g, b) = pick(t, SIDE_LIGHT, SIDE_DARK);
+    #[cfg(target_os = "macos")]
+    if crate::player::keep_window_bg(app, (r, g, b)) {
+        return;
+    }
     let _ = w.set_background_color(Some(Color(r, g, b, 255)));
 }
 
