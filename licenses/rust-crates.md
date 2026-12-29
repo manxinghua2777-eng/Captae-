@@ -209,7 +209,7 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | fax | 0.2.7 | macOS | MIT | MIT | https://github.com/pdf-rs/fax | Copyright © 2021 The pdf-rs contributers. |
 | fdeflate | 0.3.7 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/image-rs/fdeflate | 作者：The image-rs Developers |
 | ff | 0.13.1 | 全部 | MIT/Apache-2.0 | MIT | https://github.com/zkcrypto/ff | Copyright (c) 2017 Sean Bowe |
-| field-offset | 0.3.6 | Linux | MIT OR Apache-2.0 | MIT | https://github.com/Diggsey/rust-field-offset | Copyright (c) 2016-2021 Diggory Blake, and other contributors. |
+| field-offset | 0.3.8 | Linux | MIT OR Apache-2.0 | MIT | https://github.com/Diggsey/rust-field-offset | Copyright (c) 2016-2021 Diggory Blake, and other contributors. |
 | filetime | 0.2.30 | macOS + Linux | MIT/Apache-2.0 | MIT | https://github.com/alexcrichton/filetime | Copyright (c) 2014 Alex Crichton |
 | flate2 | 1.1.10 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/flate2-rs | Copyright (c) 2014-2026 Alex Crichton |
 | fnv | 1.0.7 | 全部 | Apache-2.0 / MIT | MIT | https://github.com/servo/rust-fnv | Copyright (c) 2017 Contributors |
@@ -637,8 +637,8 @@ Linux（x86_64 GNU）上真正编进去的第三方 crate，合成一张表，�
 | yasna | 0.6.0 | 全部 | MIT OR Apache-2.0 | MIT | https://github.com/qnighy/yasna.rs | Copyright (c) 2016 Masaki Hara |
 | yoke | 0.8.3 | 全部 | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x | Copyright © 2020-2024 Unicode, Inc. |
 | yoke-derive | 0.8.4 | 全部 | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x | Copyright © 2020-2024 Unicode, Inc. |
-| zbus | 5.19.0 | Linux | MIT | MIT | https://github.com/z-galaxy/zbus/ | Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors |
-| zbus_macros | 5.19.0 | Linux | MIT | MIT | https://github.com/z-galaxy/zbus/ | Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors |
+| zbus | 5.19.1 | Linux | MIT | MIT | https://github.com/z-galaxy/zbus/ | Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors |
+| zbus_macros | 5.19.1 | Linux | MIT | MIT | https://github.com/z-galaxy/zbus/ | Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors |
 | zbus_names | 4.3.4 | Linux | MIT | MIT | https://github.com/z-galaxy/zbus/ | Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors |
 | zcheapstr | 1.1.0 | Linux | MIT | MIT | https://github.com/z-galaxy/zcheapstr/ | Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors |
 | zerocopy | 0.8.59 | 全部 | BSD-2-Clause OR Apache-2.0 OR MIT | MIT | https://github.com/google/zerocopy | Copyright 2023 The Fuchsia Authors；Copyright 2019 The Fuchsia Authors. |
