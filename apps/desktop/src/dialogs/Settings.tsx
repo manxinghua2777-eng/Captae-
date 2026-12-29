@@ -18,6 +18,7 @@ import { bare, dayLabel, etaText, home, whenLabel } from "@/lib/format";
 import { notify } from "@/lib/notify";
 import { blockedText, checkUpdate, downloadUpdate, openRelease, requestRestart } from "@/lib/appUpdate";
 import { effectiveLang, getSystemLang, loadDeps, onEvent, setSettings, useApp } from "@/lib/store";
+import { parseTheme, setWebTheme, webTheme } from "@/lib/theme";
 import { notesOf, upcomingNotes } from "@/lib/releaseNotes";
 import type { AppUpdateStatus, LoginSite, ProxyStatus, Settings } from "@/lib/types";
 import { installWhisper, modelInfo, useWhisper, WHISPER_MODELS } from "@/lib/whisper";
@@ -71,6 +72,7 @@ function Body({ s, open }: { s: Settings; open: boolean }) {
       <h3 className="cp-set-h">{t("通用")}</h3>
       <div className="cp-group">
         <Language s={s} />
+        <Appearance s={s} />
       </div>
 
       <h3 className="cp-set-h">{t("下载§设置里的一组")}</h3>
@@ -231,6 +233,33 @@ function Language({ s }: { s: Settings }) {
           options={options}
         />
       </div>
+    </Row>
+  );
+}
+
+/** 外观。桌面端存进设置（窗口、菜单和登录窗口也跟着变，src-tauri/src/theme.rs）；网页版只管这个浏览器（lib/theme.ts） */
+function Appearance({ s }: { s: Settings }) {
+  const [web, setWeb] = useState(webTheme);
+  return (
+    <Row title={t("外观")} sub={t("浅色、深色，或者跟着系统变")}>
+      <Select
+        size="sm"
+        aria-label={t("外观")}
+        className="cp-set-select"
+        value={WEB ? web : parseTheme(s.theme)}
+        onChange={(v) => {
+          const next = parseTheme(v);
+          if (WEB) {
+            setWeb(next);
+            setWebTheme(next);
+          } else setSettings({ theme: next === "system" ? "" : next });
+        }}
+        options={[
+          { value: "system", label: t("跟随系统§外观") },
+          { value: "light", label: t("浅色") },
+          { value: "dark", label: t("深色") },
+        ]}
+      />
     </Row>
   );
 }
@@ -864,5 +893,5 @@ function LazyField({
 }
 
 // —— D2 网页版 开始：网页版的设置（web/Settings.tsx）直接用这里的几块（语言、AI 模型、语音转文字、一行的版式），不另抄一份
-export { AiModel as SetAiModel, Language as SetLanguage, Row as SetRow, Whisper as SetWhisper };
+export { AiModel as SetAiModel, Appearance as SetAppearance, Language as SetLanguage, Row as SetRow, Whisper as SetWhisper };
 // —— D2 网页版 结束
