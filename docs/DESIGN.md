@@ -1782,7 +1782,7 @@ assets/               字体（Geist）、上手引导的剧照、站点图标
 
 - **页面**：`lib/theme.ts` 把 `<html>` 的 `data-theme` 设成 `light` 或 `dark`，theme.css 按它换一套变量；affectUI 组件自己也认这个属性。跟随系统时听 `prefers-color-scheme` 的变化。
   换的那一下给 `<html>` 加 60 毫秒的 `data-theme-snap`，关掉所有过渡，不然各处颜色按各自的时长变，看着是花的。
-  没用 CSS 的 `light-dark()` 和 `color-mix()`：macOS 12.3 的 WKWebView 不认。
+  theme.css 没用 `light-dark()` 和 `color-mix()`：macOS 12.3 的 WKWebView 不认。
 - **存在哪**：桌面端是 `settings.json` 的 `theme`（`light` / `dark`，空的是跟随系统，老设置文件没有这一项也是跟随系统）。网页版每个浏览器自己记（localStorage），不写进服务器的设置。
   插件的三个页面没有开关，跟着系统。
 - **窗口**：页面以外的由 `theme.rs` 管。建主窗口以前先读设置，把窗口的外观和背景色写进配置，打开时不会先闪一下白的；跟随系统时只写背景色，macOS 读 `AppleInterfaceStyle`、Windows 读注册表的 `AppsUseLightTheme`，Linux 等窗口建好再画；在设置里改了，标题栏、系统菜单、选文件的面板跟着换；跟随系统时收到 `ThemeChanged` 重画背景色。

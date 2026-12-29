@@ -377,12 +377,14 @@ async fn probe(cx: &Cx<'_>, url: &str) -> Option<Result<Probed, Failure>> {
     let page = page_url(&user, &code);
     // 公开的帖子不带登录状态就能读；读不到、又有登录状态时才带上再读一次（作者不公开、自己关注了的）
     let jar = cx.req.auth.map(|a| a.jar()).filter(|j| j.header_for(HOME).is_some_and(|c| !c.is_empty()));
-    let mut res = read(cx.http, &page, &code, None).await;
-    if jar.is_some() && res.as_ref().is_err_and(|f| matches!(f.code, ErrorCode::NeedLogin | ErrorCode::Unavailable | ErrorCode::Unknown)) {
-        res = read(cx.http, &page, &code, jar.as_ref()).await;
-    }
     let gallery = cx.tools.runner.kind() == "desktop";
-    Some(res.and_then(|v| to_probed(&v, &user, &code, cx.req.item, gallery)))
+    let probed = |r: Result<Value, Failure>| r.and_then(|v| to_probed(&v, &user, &code, cx.req.item, gallery));
+    let mut res = probed(read(cx.http, &page, &code, None).await);
+    // NoMedia 也再读一次：没登录时网页可能只给了帖子的文字
+    if jar.is_some() && res.as_ref().is_err_and(|f| matches!(f.code, ErrorCode::NeedLogin | ErrorCode::Unavailable | ErrorCode::Unknown | ErrorCode::NoMedia)) {
+        res = probed(read(cx.http, &page, &code, jar.as_ref()).await);
+    }
+    Some(res)
 }
 
 async fn read(http: &reqwest::Client, page: &str, code: &str, jar: Option<&crate::login::Jar>) -> Result<Value, Failure> {

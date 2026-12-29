@@ -386,7 +386,7 @@ pub(crate) mod testkit {
 /// | int8 的「和 Python 接近」「平均向量」 | **只在 Apple 芯片的 Mac**：int8 只在它上面算得对（2026-12-03 量的，见 `docs/DESIGN.md` 6.3），别的平台上这两条本来就过不了，不编进去 |
 /// | int8 改存外部数据前后一位不差 | 所有平台（算得对不对是另一回事，改存前后要一样） |
 ///
-/// int8 在别的平台上「算不对」这件事本身由模型自检的测试看着（`selfcheck.rs` 的 `int8_fails_the_self_check_off_macos`）。
+/// int8 在别的平台上「算不对」这件事本身由模型自检的测试看着（`selfcheck.rs` 的 `int8_fails_the_self_check_off_apple_silicon`）。
 #[cfg(test)]
 mod tests {
     use super::testkit::*;

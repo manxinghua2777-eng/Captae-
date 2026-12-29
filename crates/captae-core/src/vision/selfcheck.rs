@@ -491,12 +491,12 @@ mod tests {
             assert!(Precision::platform() == Precision::Fp16 || cfg!(all(target_os = "macos", target_arch = "aarch64")));
         }
 
-        /// 故意给一份算不对的：在 macOS 以外，int8 的模型就是（2026-12-03 量的：图片向量对 fp32 的余弦只有 0.64–0.91）。自检要判它不过。
+        /// 故意给一份算不对的：在 Apple 芯片的 Mac 以外，int8 的模型就是（2026-12-03 量的：图片向量对 fp32 的余弦只有 0.64–0.91）。自检要判它不过。
         /// 哪天 ONNX Runtime 把这件事修好了，这条会红：那是好消息，届时可以重新考虑这些平台用哪种精度
         #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
         #[test]
-        fn int8_fails_the_self_check_off_macos() {
-            let Some(m) = s2_models("int8_fails_the_self_check_off_macos") else { return };
+        fn int8_fails_the_self_check_off_apple_silicon() {
+            let Some(m) = s2_models("int8_fails_the_self_check_off_apple_silicon") else { return };
             let s = scores("int8（这个平台上不该过）", of(&m, Precision::Int8));
             assert!(!judge(s), "int8 在这个平台上过了自检：{s:?}");
         }

@@ -51,7 +51,7 @@ done
 remaps+=("$ROOT=/captae")
 
 for r in "${remaps[@]}"; do
-  if [[ "$r" == *" "* ]]; then
+  if [[ -z "$PREBUILT" && "$r" == *" "* ]]; then # 编好的拿来签名时用不上这些规则
     echo "路径里有空格，没法去掉：$r" >&2
     exit 2
   fi

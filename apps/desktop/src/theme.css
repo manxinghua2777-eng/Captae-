@@ -960,6 +960,9 @@ button {
 .cp-send:disabled {
   background: var(--off);
 }
+:root[data-theme="dark"] .cp-send:disabled {
+  color: var(--ink-3);
+}
 .cp-send:active:not(:disabled) {
   transform: scale(0.95);
 }

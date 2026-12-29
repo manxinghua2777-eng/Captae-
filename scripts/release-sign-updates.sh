@@ -194,6 +194,12 @@ fi
 for f in "${mac_files[@]}" "$WIN_PKG" "$WIN_PKG.sig" "$DEB_PKG" "$DEB_PKG.sig" "$APPIMAGE_PKG" "$APPIMAGE_PKG.sig" latest.json; do
   grep -qxF "$(sum "$DIR/$f")  $f" "$DIR/SHA256SUMS.txt" || { echo "Release 上的 $f 和本机的不一样（没传上去，或者传坏了）" >&2; exit 1; }
 done
+# dmg 是手动传的，更新包不依赖它：少了的话发布以后 Mac 用户没有安装包可下
+dmgs=("Captae_${VER}_aarch64.dmg")
+[[ $INTEL == 0 ]] || dmgs+=("Captae_${VER}_x64.dmg")
+for f in "${dmgs[@]}"; do
+  grep -qE "^[0-9a-f]{64}  ${f//./\\.}\$" "$DIR/SHA256SUMS.txt" || { echo "草稿 $TAG 上还没有 ${f}：先传上去，再重新执行一次（SHA256SUMS.txt 里要有它）" >&2; exit 1; }
+done
 gh release upload "$TAG" --repo "$REPO" --clobber "$DIR/SHA256SUMS.txt"
 echo
 echo "好了：草稿 $TAG 上已经有 latest.json 和各平台的更新包、签名。发布以后用户的 Captae 才查得到"

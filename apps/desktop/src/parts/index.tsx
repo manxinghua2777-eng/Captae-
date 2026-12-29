@@ -65,8 +65,8 @@ export function siteIconOf(key?: string | null): string | undefined {
   return SITE.find(([re]) => re.test(k))?.[1];
 }
 
-/** 近黑的标（X、抖音）：深色里反成白的（theme.css 的 img[data-mono]） */
-const mono = (src: string) => src === x || src === tiktok || undefined;
+/** 近黑的标（X、抖音、Threads）：深色里反成白的（theme.css 的 img[data-mono]） */
+const mono = (src: string) => src === x || src === tiktok || src === threads || undefined;
 
 export function SiteIcon({ site, size = 13 }: { site?: string | null; size?: number }) {
   const src = siteIconOf(site);

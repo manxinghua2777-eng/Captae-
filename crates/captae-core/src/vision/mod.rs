@@ -7,7 +7,7 @@
 //! | [`manifest`] | 模型从哪下：清单、下载、核对、断点续传、取消 | 不要 |
 //! | [`external`] | 下完以后把模型改存成外部数据格式 | 不要 |
 //! | `model` | 图、文两个塔（ONNX Runtime）、图片预处理、分词 | **要** |
-//! | `runtime` | Linux / Windows 上 ONNX Runtime 的动态库在哪 | 要 |
+//! | `runtime` | Linux / Windows / Intel 芯片的 Mac 上 ONNX Runtime 的动态库在哪 | 要 |
 //! | [`frames`] | 一条视频看哪几帧（镜头、每 30 秒补一帧、上限）、怎么截 | 不要 |
 //! | [`quant`] | 向量量化成 int8（一帧 772 字节） | 不要 |
 //! | [`store`] | 素材库里的表：向量、每条素材看过没有、开关 | 不要 |
