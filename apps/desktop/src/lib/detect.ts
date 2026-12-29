@@ -81,7 +81,7 @@ export function detect(input: string): Detected | null {
   const m = p.match(/\.(mp4|mov|webm|mkv|mp3|m4a|flac|wav|png|jpe?g|webp|avif|gif)$/);
   // X 的图片：格式写在参数里，路径没有扩展名（和后端 detect.rs 的 x_image_ext 一样）
   // 旧的写法把尺寸接在扩展名后面（….jpg:large）
-  const xi = h === "pbs.twimg.com" ? (p.match(/^\/media\/[\w-]+\.(jpe?g|png|webp)(?::\w+)?$/) ?? (/^\/media\/[\w-]+(?::\w+)?$/.test(p) ? (u.searchParams.get("format") ?? "").match(/^(jpe?g|png|webp)$/i) : null)) : null;
+  const xi = h === "pbs.twimg.com" ? (p.match(/^\/media\/[\w-]+\.(jpe?g|png|webp|avif|gif)(?::\w+)?$/) ?? (/^\/media\/[\w-]+(?::\w+)?$/.test(p) ? (u.searchParams.get("format") ?? "").match(/^(jpe?g|png|webp|avif|gif)$/i) : null)) : null;
   if (m ?? xi) return { url, host: h, kind: "file", label: t("{fmt} 文件", { fmt: (m ?? xi)![1].toUpperCase() }), note: t("直接下载，暂停后可以继续") };
   return { url, host: h, kind: "page", label: t("网页"), note: t("会找出网页里的视频") };
 }

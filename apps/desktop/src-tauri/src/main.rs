@@ -119,7 +119,15 @@ fn extension_dir(app: &tauri::AppHandle, paths: &Paths) -> Option<PathBuf> {
     let dev = Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../extension"));
     #[cfg(not(debug_assertions))]
     let dev: Option<PathBuf> = None;
-    [bundled, dev].into_iter().flatten().find(|p| p.join("manifest.json").exists()).map(|p| p.canonicalize().unwrap_or(p))
+    [bundled, dev].into_iter().flatten().find(|p| p.join("manifest.json").exists()).map(|p| plain_path(p.canonicalize().unwrap_or(p)))
+}
+
+/// Windows 上 canonicalize 会带 `\\?\` 前缀，用户复制去浏览器的选文件夹窗口里粘贴认不出来，去掉。网络路径（`\\?\UNC\`）不动
+fn plain_path(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(s) if s.as_bytes().get(1) == Some(&b':') => PathBuf::from(s),
+        _ => p,
+    }
 }
 
 #[tauri::command]
@@ -862,7 +870,15 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
 
 #[cfg(test)]
 mod tests {
-    use super::route_of;
+    use super::{plain_path, route_of};
+
+    #[test]
+    fn verbatim_prefix_is_dropped() {
+        assert_eq!(plain_path(r"\\?\C:\Users\a\Captae\extension".into()), std::path::PathBuf::from(r"C:\Users\a\Captae\extension"));
+        for same in [r"\\?\UNC\nas\x", r"C:\x", "/Applications/Captae.app"] {
+            assert_eq!(plain_path(same.into()), std::path::PathBuf::from(same));
+        }
+    }
 
     #[test]
     fn routes() {

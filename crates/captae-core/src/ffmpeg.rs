@@ -540,20 +540,21 @@ fn set_arg(v: &mut Vec<String>, k: &str, val: &str) {
 }
 
 /// H.264 的 4:2:0 画面宽高都要是双数：有的视频是单数（853×480 这种），直接编码 ffmpeg 会报「width not divisible by 2」、一个字节都写不出来。
-/// 重新编码成 H.264、宽或高又是单数时，裁掉最边上那一列（行）。已经在缩放的（`scale=-2:高`）宽度本来就是双数，不用管
+/// 重新编码成 H.264、宽或高又是单数时，裁掉最边上那一列（行）。缩放过的（`scale=-2:高`）宽度一定是双数，只看要的高度
 pub(crate) fn even_size(args: &mut Vec<String>, info: &Probe) {
-    let odd = info.width.is_some_and(|w| w % 2 == 1) || info.height.is_some_and(|h| h % 2 == 1);
+    const CROP: &str = "crop=trunc(iw/2)*2:trunc(ih/2)*2";
+    let is_odd = |n: Option<u32>| n.is_some_and(|n| n % 2 == 1);
+    let vf = args.iter().position(|a| a == "-vf").filter(|i| i + 1 < args.len());
+    let odd = match vf.and_then(|i| args[i + 1].strip_prefix("scale=-2:")) {
+        Some(h) => is_odd(h.parse().ok()),
+        None => is_odd(info.width) || is_odd(info.height),
+    };
     if !odd || !args.iter().any(|a| a == "libx264") {
         return;
     }
-    const CROP: &str = "crop=trunc(iw/2)*2:trunc(ih/2)*2";
-    match args.iter().position(|a| a == "-vf") {
-        Some(i) if i + 1 < args.len() => {
-            if !args[i + 1].starts_with("scale=-2:") {
-                args[i + 1] = format!("{},{CROP}", args[i + 1]);
-            }
-        }
-        _ => args.extend(["-vf".into(), CROP.into()]),
+    match vf {
+        Some(i) => args[i + 1] = format!("{},{CROP}", args[i + 1]),
+        None => args.extend(["-vf".into(), CROP.into()]),
     }
 }
 
@@ -1633,6 +1634,8 @@ mod tests {
         let tools = Toolbox::default();
         let cut = trim(&tools, &src, &TrimOpts { start: 0.5, end: 1.5, precise: true, ..Default::default() }, None, vec![], |_| {}).await.unwrap();
         let mov = convert(&tools, &src, "MOV", None, vec![], |_| {}).await.unwrap();
+        let small = convert_with(&tools, &src, "MOV", None, &ConvertOpts { height: Some(45), ..Default::default() }, vec![], |_| {}).await.unwrap();
+        assert_eq!(probe(&tools, &small).await.unwrap().height, Some(44), "要的高度是单数");
         for f in [cut, mov] {
             let i = probe(&tools, &f).await.unwrap();
             assert_eq!((i.width, i.height), (Some(160), Some(90)), "{}", f.display());

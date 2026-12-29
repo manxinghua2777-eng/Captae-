@@ -2477,8 +2477,10 @@ svg { display: block; flex: none; }
     return null;
   }
   /** 网页上的这条帖子。展开、切换译文以后帖子元素可能被 X 重新画过：每次按编号重新找 */
+  /** 网页上编号是 id 的那条帖子。引用框里嵌着的那条不算：长帖在里面只显示开头，照它做出来的是半截 */
+  const pagePost = id => [...document.querySelectorAll('article')].find(a => !a.parentElement?.closest('article') && postId(a) === id);
   function findPost(art, id) {
-    const a = art.isConnected ? art : [...document.querySelectorAll('article')].find(x => postId(x) === id);
+    const a = art.isConnected ? art : pagePost(id);
     if (!a) throw new Error(tr('读不到这条帖子'));
     return a;
   }
@@ -2502,7 +2504,7 @@ svg { display: block; flex: none; }
   const shots = new Map();
   async function xImage(target) {
     const id = typeof target === 'string' ? target : target ? postId(target) : '';
-    const art = typeof target === 'string' ? [...document.querySelectorAll('article')].find(a => postId(a) === id) : target;
+    const art = typeof target === 'string' ? pagePost(id) : target;
     if (!id) return noteCard(tr('没找到帖子'), tr('在帖子上点右键，或者打开这条帖子再试。'), { tone: 'warn', ico: 'alert', ms: 5000 });
     // 点的链接指向的帖子不在这一页上（或者只是引用框里的一段）：网页上没有可读的
     if (!art) return noteCard(tr('这一页上没有这条帖子'), tr('图片是照网页上显示的帖子做的。打开那条帖子，等它显示出来再试。'), { tone: 'warn', ico: 'alert', ms: 6000 });

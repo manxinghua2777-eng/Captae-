@@ -2818,10 +2818,14 @@ fn remove_busy_dir(d: &Path) {
     let _ = std::fs::remove_dir_all(&gone);
     // 改不了名（Windows 上里面有文件正开着）就按原来的名字删
     let d = if std::fs::rename(d, &gone).is_ok() { gone.as_path() } else { d };
-    // 改名那一刻正好在建的文件可能落进来，再删一次就干净了
-    for _ in 0..5 {
+    // 改名那一刻正好在建的文件可能落进来，再删一次就干净了。
+    // Windows 上 yt-dlp、ffmpeg 还开着的文件删不掉，等它们退出、放开文件（最多 0.4 秒：取消是在界面线程上做的，不能一直等）
+    for i in 0..25 {
         if std::fs::remove_dir_all(d).is_ok() || !d.exists() {
             break;
+        }
+        if i >= 4 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
 }
