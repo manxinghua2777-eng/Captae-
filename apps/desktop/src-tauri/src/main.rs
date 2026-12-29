@@ -42,6 +42,7 @@ mod music_pack_cmds;
 mod open_browser;
 mod subs_cmds;
 mod task_cmds;
+mod theme;
 // 搜画面（1.0 第 2 阶段 C 块）
 mod vision_cmds;
 // 加入 Apple Music（M2）：系统接口（ShazamKit、Apple 事件）和 Tauri 命令，只在 macOS 有
@@ -90,8 +91,10 @@ fn set_settings(handle: tauri::AppHandle, app: State<App>, patch: Value) -> R<Se
     if patch.get("language").is_some() {
         menu::apply(&handle);
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = handle;
+    // 改了外观：窗口跟着换（页面自己换自己的）
+    if patch.get("theme").is_some() {
+        theme::apply(&handle, &s);
+    }
     Ok(s)
 }
 
@@ -106,33 +109,38 @@ async fn install_whisper(st: State<'_, App>, model: Option<String>) -> R<Value> 
     ops::app::install_whisper(&st.core, model).await.map_err(e)
 }
 
-/// 插件文件夹：安装包里随附在 Resources/extension，开发时用仓库里的 extension/。
+/// 插件文件夹：安装包里随附在 Resources/extension（macOS、AppImage 拷出来再给用户），开发时用仓库里的 extension/。
 /// 仓库的位置是编译时写进程序的绝对路径（里面有编译人的用户名），只在调试版里编译，正式版只认安装包里的（scripts/build-release.sh）
-fn extension_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+fn extension_dir(app: &tauri::AppHandle, paths: &Paths) -> Option<PathBuf> {
     let bundled = app.path().resource_dir().ok().map(|d| d.join("extension"));
-    // Linux 的 AppImage：用拷到数据目录里的那份（ext_cmds::stable_extension_dir）
-    let bundled = match (bundled, app.try_state::<App>()) {
-        (Some(b), Some(a)) if b.join("manifest.json").exists() => Some(ext_cmds::stable_extension_dir(b, &a.core.paths.data)),
-        (b, _) => b,
-    };
+    // macOS、Linux 的 AppImage：安装包里的那份浏览器选不了，用拷出来的（ext_cmds::stable_extension_dir）
+    let bundled = bundled.map(|b| if b.join("manifest.json").exists() { ext_cmds::stable_extension_dir(b, paths) } else { b });
     #[cfg(debug_assertions)]
     let dev = Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../extension"));
     #[cfg(not(debug_assertions))]
     let dev: Option<PathBuf> = None;
-    [bundled, dev].into_iter().flatten().find(|p| p.join("manifest.json").exists()).map(|p| p.canonicalize().unwrap_or(p))
+    [bundled, dev].into_iter().flatten().find(|p| p.join("manifest.json").exists()).map(|p| plain_path(p.canonicalize().unwrap_or(p)))
+}
+
+/// Windows 上 canonicalize 会带 `\\?\` 前缀，用户复制去浏览器的选文件夹窗口里粘贴认不出来，去掉。网络路径（`\\?\UNC\`）不动
+fn plain_path(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(s) if s.as_bytes().get(1) == Some(&b':') => PathBuf::from(s),
+        _ => p,
+    }
 }
 
 #[tauri::command]
-fn extension_path(app: tauri::AppHandle) -> R<PathBuf> {
-    extension_dir(&app).ok_or_else(|| tr!("没有找到插件文件夹"))
+fn extension_path(app: tauri::AppHandle, st: State<App>) -> R<PathBuf> {
+    extension_dir(&app, &st.core.paths).ok_or_else(|| tr!("没有找到插件文件夹"))
 }
 
 /// 插件还没上架商店：在文件管理器（访达 / 文件资源管理器）里显示插件文件夹，并用对应浏览器打开扩展程序页面，用户照着「加载已解压的扩展程序」装。
 /// 认得的浏览器和插件宿主登记的是同一张表（`native_host::browsers`）；`browser` 是表里的 id（chrome / edge-beta / vivaldi / aside……）。
 /// 怎么把浏览器起起来按系统分（open_browser.rs）
 #[tauri::command]
-fn extension_install_help(app: tauri::AppHandle, browser: Option<String>) -> R<PathBuf> {
-    let dir = extension_dir(&app).ok_or_else(|| tr!("没有找到插件文件夹"))?;
+fn extension_install_help(app: tauri::AppHandle, st: State<App>, browser: Option<String>) -> R<PathBuf> {
+    let dir = extension_dir(&app, &st.core.paths).ok_or_else(|| tr!("没有找到插件文件夹"))?;
     let _ = reveal_path(&dir);
     let id = browser.unwrap_or_else(|| "chrome".into());
     let list = captae_core::native_host::browsers(&captae_core::native_host::home_dir());
@@ -472,7 +480,11 @@ fn main() {
     // --page library|agent：直接打开某一页（托盘菜单、系统通知点进来用）
     let start_page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
     // 界面语言：macOS 的菜单栏在 setup 之前就建好装上（menu.rs），先按设置定下来（Core::open 里会按同一份设置再定一次）
-    captae_core::i18n::apply(&data_paths().map(|p| Settings::load(&p.settings()).language).unwrap_or_default());
+    // 外观也在这时读：主窗口在 setup 之前就建好了（theme.rs）
+    let settings = data_paths().map(|p| Settings::load(&p.settings())).unwrap_or_default();
+    captae_core::i18n::apply(&settings.language);
+    let mut context = tauri::generate_context!();
+    theme::before_build(&mut context, &settings);
     // 播放器的调试开关（只在调试版里有内容，见 player::before_launch）
     player::before_launch();
     let builder = tauri::Builder::default();
@@ -516,6 +528,11 @@ fn main() {
             if !login::separate_store() {
                 tracing::info!("macOS 14 以下没有单独的网页数据存储：登录窗口用默认存储（和 Captae 界面共用）");
             }
+            // 拷出来给浏览器用的插件文件夹（AppImage、macOS）：换了新版先更新它，再开下面的控制接口。
+            // 插件从接口听说 Captae 更新了就从这里重新加载自己，同一版只试一次，晚了会读到旧的
+            if ext_cmds::refresh_on_start(&paths) {
+                let _ = extension_dir(app.handle(), &paths);
+            }
             // 本地控制接口：CLI、MCP、浏览器插件通过它找到这个窗口
             let h = app.handle().clone();
             let on_focus: captae_core::api::OnFocus = std::sync::Arc::new(move |t: captae_core::api::FocusTarget| {
@@ -547,6 +564,8 @@ fn main() {
             }
             // 剪贴板提示：复制了视频链接、1 分钟内把 Captae 拿到前面才问（clip_ask.rs）
             clip_ask::start(app.handle().clone(), &paths.data);
+            // 主窗口的背景色：跟随系统时要等窗口建好才知道现在是浅色还是深色（theme.rs）
+            theme::paint(app.handle(), None);
             // 预热外部工具：macOS 第一次运行一个陌生程序要做安全检查（yt-dlp 要 10 秒左右），
             // 启动时在后台先各跑一次，用户第一次下载就不用等
             {
@@ -580,9 +599,6 @@ fn main() {
             // 播放器（player/）：mpv 到第一次打开素材时才加载；这里只登记状态，macOS 上顺带核对主窗口的 webview 不画背景
             app.manage(player::Player::new(app.handle()));
             player::init(app.handle());
-            // AppImage：启动时就把插件文件夹拷到数据目录（换了新版的 AppImage 时更新它），插件从这里重新加载自己
-            #[cfg(target_os = "linux")]
-            let _ = extension_dir(app.handle());
             // Captae 自己的更新：读记录、算装不装得了，打开 1 分钟后查一次，之后每 24 小时一次（app_update.rs）
             app_update::init(app.handle(), &paths.data);
             // 被 kill（SIGTERM）、终端关掉（SIGHUP）、终端里按 Ctrl-C（SIGINT）时也和 ⌘Q 一样收拾再退出
@@ -659,6 +675,11 @@ fn main() {
             if let tauri::WindowEvent::Focused(f) = ev {
                 clip_ask::focus_changed(w.app_handle(), w.label(), *f);
             }
+            // 跟随系统时系统换了外观：主窗口的背景色跟着换（theme.rs）。macOS 上不听这个，只听页面的（`theme_shown`）
+            #[cfg(not(target_os = "macos"))]
+            if let (tauri::WindowEvent::ThemeChanged(t), "main") = (ev, w.label()) {
+                theme::system_changed(w.app_handle(), *t);
+            }
             if w.label() == login::WINDOW {
                 login::on_window_event(w, ev);
                 return;
@@ -676,7 +697,7 @@ fn main() {
             }
         })
         .invoke_handler(invoke_handler())
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Captae 启动失败")
         .run(|app, ev| {
             // ⌘Q（菜单里的「退出」）走的是 NSApp terminate：主窗口来不及收到 Destroyed，进程就结束了。
@@ -799,7 +820,7 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
         f
     }
     let handler = typed(tauri::generate_handler![
-            boot, set_settings, set_presets, preset_check, take_sniffed, library_count, add_job, job_action, set_variant, pause_all, resume_all,
+            boot, set_settings, theme::theme_shown, set_presets, preset_check, take_sniffed, library_count, add_job, job_action, set_variant, pause_all, resume_all,
             reveal, open_path, copy_text, read_clipboard, clip_ask::clip_check, media_server::media_src, choose_save_dir, save_dir_label, window_ctl, library_query, library_tags,
             task_convert, task_subtitle, task_trim, js_log, deps_status, open_url, install_whisper, extension_path, extension_install_help,
             subs_cmds::subs_list, subs_cmds::sub_add, subs_cmds::sub_update, subs_cmds::sub_remove, subs_cmds::sub_check, subs_cmds::sub_item,
@@ -850,7 +871,15 @@ fn invoke_handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'stat
 
 #[cfg(test)]
 mod tests {
-    use super::route_of;
+    use super::{plain_path, route_of};
+
+    #[test]
+    fn verbatim_prefix_is_dropped() {
+        assert_eq!(plain_path(r"\\?\C:\Users\a\Captae\extension".into()), std::path::PathBuf::from(r"C:\Users\a\Captae\extension"));
+        for same in [r"\\?\UNC\nas\x", r"C:\x", "/Applications/Captae.app"] {
+            assert_eq!(plain_path(same.into()), std::path::PathBuf::from(same));
+        }
+    }
 
     #[test]
     fn routes() {
