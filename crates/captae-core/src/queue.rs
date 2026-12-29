@@ -47,6 +47,8 @@ pub struct Inner {
     server: bool,
     pub lib: Library,
     jobs: Mutex<BTreeMap<JobId, Job>>,
+    /// 刚从 `jobs` 里拿掉的，见 `JobHandle::snapshot`。只留最近的几十个
+    gone: Mutex<BTreeMap<JobId, Job>>,
     running: Mutex<HashMap<JobId, Running>>,
     next_id: AtomicU64,
     pub(crate) tx: broadcast::Sender<Event>,
@@ -107,8 +109,11 @@ impl JobHandle {
         let _ = self.core.tx.send(Event::Job { job: Box::new(snap) });
         Some(r)
     }
+    /// 任务现在的样子。刚被取消、移除时也问得到（给拿掉那一刻的）：取消只是请它停，正在跑的那一段要到下一个 await 才停下来，这中间还会来问。
+    /// 以前这里直接 panic，还握着 `jobs` 的锁，之后谁碰队列谁跟着 panic，碰到界面线程整个 Captae 就没了（1.1.0 发版前在 Windows 上取消 M3U8 时测到）
     pub fn snapshot(&self) -> Job {
-        self.core.jobs.lock().unwrap().get(&self.id).cloned().expect("job exists")
+        let j = self.core.jobs.lock().unwrap().get(&self.id).cloned();
+        j.or_else(|| self.core.gone.lock().unwrap().get(&self.id).cloned()).expect("job exists")
     }
     /// 马上把队列存进 queue.json（录直播开始写文件时：Captae 中途退出，下次打开要知道录到了哪）
     pub fn persist(&self) {
@@ -288,6 +293,7 @@ impl Core {
             server,
             lib,
             jobs: Mutex::new(BTreeMap::new()),
+            gone: Mutex::new(BTreeMap::new()),
             running: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             tx,
@@ -717,7 +723,7 @@ impl Core {
             JobAction::Cancel | JobAction::Remove => {
                 self.stop(id);
                 let mut jobs = self.jobs.lock().unwrap();
-                let j = jobs.remove(&id);
+                let j = self.take_out(&mut jobs, id);
                 // 列表里还有同一个链接的任务（比如失败卡片上点「从现在开始录」刚加的那个）：中间目录按链接算，可能是它的
                 let shared = j.as_ref().is_some_and(|j| jobs.values().any(|o| o.url == j.url));
                 drop(jobs);
@@ -921,6 +927,31 @@ impl Core {
         }
     }
 
+    /// 从列表里拿掉一个任务，留一份给还没停下来的那部分看（`JobHandle::snapshot`）
+    fn take_out(&self, jobs: &mut BTreeMap<JobId, Job>, id: JobId) -> Option<Job> {
+        let mut gone = self.gone.lock().unwrap();
+        gone.insert(id, jobs.get(&id)?.clone());
+        while gone.len() > 64 {
+            gone.pop_first();
+        }
+        jobs.remove(&id)
+    }
+
+    /// 取消、移除的任务真的停下来以后再清一次 M3U8 的中间目录：取消那一刻正在写的一段会把刚删掉的目录又建出来。
+    /// 同一个链接又加了一次的不动，中间目录是按链接算的，现在归它
+    fn sweep_cancelled(&self, id: JobId) {
+        if self.job(id).is_some() {
+            return; // 暂停：留着，下次接着下
+        }
+        let Some(j) = self.gone.lock().unwrap().get(&id).cloned() else { return };
+        if self.jobs().iter().any(|o| o.url == j.url) {
+            return;
+        }
+        for v in j.vars.iter().map(|v| v.uri.as_str()).chain(std::iter::once(j.url.as_str())) {
+            let _ = std::fs::remove_dir_all(hls::work_dir(&self.paths, v));
+        }
+    }
+
     fn cleanup_partial(&self, j: &Job) {
         for v in j.vars.iter().map(|v| v.uri.as_str()).chain(std::iter::once(j.url.as_str())) {
             let _ = std::fs::remove_dir_all(hls::work_dir(&self.paths, v));
@@ -1075,7 +1106,12 @@ impl Core {
                 r = core.pipeline(id, pick) => Some(r),
                 _ = cancel.cancelled() => None,
             };
-            let Some(r) = r else { return };
+            let Some(r) = r else {
+                // 写文件在另外的线程上，停下来那一刻可能还有一段没写完
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                core.sweep_cancelled(id);
+                return;
+            };
             // Captae 正在退出（`tools::kill_all` 已经开始结束附带程序）：aria2c、yt-dlp、ffmpeg 是被结束的，不是下载出错，
             // 不记成失败、不写 queue.json，留着开始下载时存的「下载中」，下次打开恢复成暂停（录直播的照旧整理录到的部分）。
             // Windows 上装更新时尤其要紧：更新插件先收拾再运行安装程序，这段时间里任务会被记成失败（Devin 的 Windows U4）
@@ -1177,7 +1213,7 @@ impl Core {
             out.push(self.add(req)?);
         }
         self.stop(id);
-        self.jobs.lock().unwrap().remove(&id);
+        self.take_out(&mut self.jobs.lock().unwrap(), id);
         self.done.lock().unwrap().remove(&id);
         self.emit(Event::JobRemoved { id });
         self.persist_queue();
@@ -3629,6 +3665,23 @@ mod tests {
         assert!(until(5, || !crate::tools::test_alive(pid)).await, "取消以后录制的进程 {pid} 还在");
         assert!(!tmp.exists() && !out.join(".captae-tmp").exists(), "录到的部分要删掉");
         assert_eq!(core.lib.count().unwrap(), 0, "不进素材库");
+    }
+
+    /// 取消以后还没停下来的那部分再来问任务：不 panic，也不弄坏队列的锁
+    #[tokio::test]
+    async fn snapshot_after_cancel() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::portable(&dir.path().join("home"));
+        paths.ensure().unwrap();
+        let core = Core::open(Options { paths, sidecar_dir: None, restore: false }).await.unwrap();
+        for a in [JobAction::Cancel, JobAction::Remove] {
+            let j = core.add(AddRequest { url: "http://127.0.0.1:9/a.m3u8".into(), ..Default::default() }).unwrap();
+            let h = core.handle(j.id);
+            core.act(j.id, a).unwrap();
+            assert_eq!(h.snapshot().url, j.url);
+            assert!(h.update(|_| ()).is_none());
+            assert!(core.job(j.id).is_none() && core.jobs().is_empty());
+        }
     }
 
     /// 删中间目录时还有程序在往里写（取消录直播，yt-dlp 还没结束）：照样删干净
