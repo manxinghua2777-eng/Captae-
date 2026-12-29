@@ -16,6 +16,7 @@ const tt = await import('../extension/lib/sites/tiktok.js');
 const x = await import('../extension/lib/sites/x.js');
 const subs = await import('../extension/lib/subs.js');
 const sniff = await import('../extension/lib/sniff.js');
+const article = await import('../extension/lib/article.js');
 
 const loc = href => { const u = new URL(href); return { href: u.href, pathname: u.pathname, search: u.search, origin: u.origin, hostname: u.hostname }; };
 
@@ -188,6 +189,114 @@ test('X 图片帖：没有 /photo/ 链接时仍从 pbs.twimg.com/media/ 图片�
   assert.equal(ov.key, '1999');
   assert.equal(x.owner({ ...v, closest: sel => (sel === 'article' ? quoted : null) }, detailLoc), null);
   assert.equal(x.owner(v, loc('https://x.com/home')), null);
+});
+
+test('X 普通帖子存成 Markdown：标题、日期、折叠的长帖、长文卡片、引用的帖子不算到外面这条头上', () => {
+  const p = { url: 'https://x.com/dotey/status/2137449297092243533', user: 'dotey', key: '2137449297092243533' };
+  const art = {}, quoted = {};
+  const at = (a, o) => ({ closest: sel => (sel === 'article' ? a : null), ...o });
+  const text = (a, s, buttons = []) => at(a, {
+    textContent: s + buttons.map(b => b.textContent).join(''),
+    querySelectorAll: () => buttons,
+    cloneNode: () => ({ textContent: s, querySelectorAll: () => [] }),
+  });
+  // 引用的帖子是嵌着的 <article>
+  Object.assign(quoted, { parentElement: { closest: () => art }, contains: e => e.closest('article') === quoted });
+  const post = els => Object.assign(art, { querySelectorAll: sel => (sel === 'article' ? [quoted] : sel.startsWith('a[') ? (els.links || []).filter(l => !/\/status\//.test(sel) || sel === `a[href$="/status/${l.id}"]`) : sel.includes('tweetText') ? els.texts || [] : els[sel] || []) });
+
+  // 引用的帖子的正文排在前面也不取
+  const own = text(art, '\n 第一行  标题\n第二行');
+  post({ texts: [text(quoted, '引用的话'), own] });
+  assert.equal(article.postText(art), own);
+  const a = article.readPost(art, p);
+  assert.equal(a.title, '第一行 标题');
+  assert.equal(a.author, '@dotey');
+  assert.equal(a.date, '2026-12-28', '日期从帖子编号算');
+  const head = article.frontMatter(a);
+  assert.ok(head.endsWith('---\n\n') && !head.includes('\n# '), '帖子不另起一行标题');
+  assert.ok(article.frontMatter({ ...a, noHeading: false }).endsWith('\n# 第一行 标题\n\n'), '文章照旧有标题');
+
+  // 太长的标题按码点截，不切开 emoji；没有正文的帖子用作者和编号
+  post({ texts: [text(art, '🧵'.repeat(70))] });
+  assert.equal(article.readPost(art, p).title, '🧵'.repeat(60) + '…');
+  post({ texts: [] });
+  assert.equal(article.readPost(art, p).title, '@dotey 2137449297092243533');
+
+  // 「显示更多」只认正文最后面的按钮
+  const more = { textContent: '显示更多' };
+  post({ texts: [text(art, '前一段 ', [more])] });
+  assert.equal(article.moreButton(art), more);
+  post({ texts: [at(art, { textContent: '按钮 后面还有字', querySelectorAll: () => [{ textContent: '按钮' }] })] });
+  assert.equal(article.moreButton(art), null);
+  post({ texts: [text(art, '没有折叠')] });
+  assert.equal(article.moreButton(art), null);
+
+  // 旧版网页的「显示更多」在正文外面
+  const oldMore = at(art, { textContent: 'Show more' });
+  post({ texts: [text(art, '前一段')], '[data-testid="tweet-text-show-more-link"]': [oldMore] });
+  assert.equal(article.moreButton(art), oldMore);
+
+  // 长文卡片：指向这条帖子、里面有图的链接；时间那个链接里没有图
+  const link = (img, id = p.key) => at(art, { id, querySelector: () => (img ? {} : null) });
+  post({ links: [link(false)] });
+  assert.equal(article.articleCard(art, p.key), false);
+  post({ links: [link(false), link(true)] });
+  assert.equal(article.articleCard(art, p.key), true);
+  post({ links: [link(false), link(true, '2130000000000000001')] });
+  assert.equal(article.articleCard(art, p.key), false, '带图的链接指向别的帖子');
+
+  // 视频的封面也可能是 /media/ 的图，站点模块会把播放器里那张当成配图：只按视频写一次
+  const poster = 'https://pbs.twimg.com/media/VVV111?format=jpg&name=medium';
+  post({ video: [at(art, { poster })] });
+  const photos = a => (a === art ? ['https://pbs.twimg.com/media/VVV111?format=jpg&name=large', 'https://pbs.twimg.com/media/PPP222?format=jpg&name=large'] : []);
+  Object.assign(quoted, { tagName: 'ARTICLE', closest: () => null, querySelector: () => null, querySelectorAll: () => [] });
+  const out = article.postMarkdown(art, { url: p.url, photos });
+  assert.deepEqual(out.images.map(i => i.url), ['https://pbs.twimg.com/media/PPP222?format=jpg&name=large', poster]);
+
+  // 引用的帖子是哪条：地址在外面那层链接上
+  Object.assign(quoted, { closest: () => ({ querySelectorAll: () => [{ getAttribute: () => '/q_b/status/2136000000000000001' }] }) });
+  assert.deepEqual(article.quotedPost(art), { user: 'q_b', id: '2136000000000000001', url: 'https://x.com/q_b/status/2136000000000000001' });
+  // X 在引用框里只放长帖的前 280 个字符，没有别的记号：按长度估，中文算两个，链接算 23 个
+  const body = (s, lang = 'zh', links = []) => ({ textContent: s + links.join(''), lang, querySelectorAll: () => links.map(textContent => ({ textContent })), cloneNode: () => ({ textContent: s + links.join(''), querySelectorAll: () => [] }) });
+  assert.equal(article.looksCut(body('字'.repeat(123))), true);
+  assert.equal(article.looksCut(body('字'.repeat(122))), false);
+  assert.equal(article.looksCut(body('a'.repeat(222), 'en')), false);
+  assert.equal(article.looksCut(body('a'.repeat(222), 'en', ['example.com/a/very/long/link…'])), true);
+  assert.equal(article.looksCut(body('字'.repeat(100), '')), true, '译文门槛低一些');
+  assert.equal(article.safeName('We’ve improved sound generation.'), 'We’ve improved sound generation');
+});
+
+test('X：带社群笔记的帖子整条包在一个 role="link" 里，不当成引用', () => {
+  // 只认这几种选择器的小元素树
+  const el = (kind, ...kids) => {
+    const n = { kind, tagName: kind === 'article' ? 'ARTICLE' : 'DIV', kids, parentElement: null };
+    for (const k of kids) k.parentElement = n;
+    const is = (e, sel) => sel.split(', ').some(s => ({ article: 'article', '[role="link"]': 'link', '[data-testid="User-Name"]': 'name', '[data-testid="tweetText"]': 'text', 'a[href*="/status/"]': 'a' })[s] === e.kind);
+    const all = e => e.kids.flatMap(k => [k, ...all(k)]);
+    return Object.assign(n, {
+      querySelectorAll: sel => all(n).filter(e => is(e, sel)),
+      querySelector: sel => all(n).find(e => is(e, sel)) || null,
+      contains: e => e === n || all(n).includes(e),
+      closest: sel => { let e = n; while (e && !is(e, sel)) e = e.parentElement; return e; },
+    });
+  };
+  const a = href => Object.assign(el('a'), { getAttribute: () => href });
+  const own = () => a('/me/status/2137000000000000001'), loc = { pathname: '/home' };
+
+  // 新版网页：没有引用；有引用时只算引用自己外面那层
+  let art = el('article', el('link', own(), el('text')));
+  assert.equal(x.quoteBox(art), null);
+  let box = el('link', a('/q_b/status/2136000000000000001'), el('article', el('text')));
+  art = el('article', el('link', own(), el('text'), box));
+  assert.equal(x.quoteBox(art), box);
+  assert.equal(x.note(art, loc)?.key, '2137000000000000001', '编号是外面这条的');
+
+  // 旧版网页：引用是一块 role="link"，靠作者名认
+  art = el('article', el('link', el('name', own()), el('text')));
+  assert.equal(x.quoteOf(art), null);
+  box = el('link', el('name'), el('text'));
+  art = el('article', el('link', el('name', own()), el('text'), box));
+  assert.equal(x.quoteBox(art), box);
 });
 
 test('字幕语言代码：B 站 AI 字幕 ai-zh 的语言是 zh（原来取成 ai，显示成「ai（ZH）」）', () => {
